@@ -1,0 +1,91 @@
+export const VIEW_W = 960;
+export const VIEW_H = 540;
+export const GROUND_Y = 448;
+export const CELL = 32;
+
+export const BASE_SPEED = 380;
+export const MAX_SPEED = 560;
+export const GRAVITY = 3000;
+export const JUMP_V = -910;
+export const JUMP_CUT = 0.5;
+export const COYOTE_MS = 120;
+export const BUFFER_MS = 140;
+export const PHASE_CD_MS = 680;
+export const SLIP_MS = 190;
+export const SLIDE_MIN_MS = 240;
+export const ECHO_LIFE_MS = 700;
+export const MAX_COMBO = 8;
+export const COMBO_WINDOW_MS = 2400;
+
+export const FONT = 'Fredoka, "Trebuchet MS", "Segoe UI", sans-serif';
+
+export const DEBUG =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug');
+
+export const PROBE =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('probe');
+
+export const COARSE =
+  typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
+export const REDUCE_MOTION =
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export type WorldId = 'day' | 'night' | 'both';
+
+export interface RunResult {
+  score: number;
+  meters: number;
+  coins: number;
+  echoes: number;
+  maxCombo: number;
+  distPoints: number;
+  coinPoints: number;
+  echoPoints: number;
+  rank: number;
+  isNewBest: boolean;
+  runId: string;
+}
+
+export function formatNum(n: number): string {
+  return Math.floor(n).toLocaleString('en-US');
+}
+
+export function textStyle(
+  size: number,
+  color = '#fff8ee',
+  bold = false,
+): Phaser.Types.GameObjects.Text.TextStyle {
+  return {
+    fontFamily: FONT,
+    fontSize: `${size}px`,
+    color,
+    fontStyle: bold ? 'bold' : 'normal',
+    stroke: '#102038',
+    strokeThickness: Math.max(3, Math.round(size / 5.5)),
+  };
+}
+
+export function comboName(combo: number): string {
+  if (combo >= 8) return 'ETERNAL';
+  if (combo >= 6) return 'RIFT DANCE';
+  if (combo >= 4) return 'ECHO CHAIN';
+  if (combo >= 3) return 'BRAID';
+  if (combo >= 2) return 'LINK';
+  return '';
+}
+
+export function tierFor(meters: number): number {
+  if (meters < 220) return 0;
+  if (meters < 520) return 1;
+  if (meters < 900) return 2;
+  if (meters < 1400) return 3;
+  return 4;
+}
+
+export function biomeIndexFor(meters: number): number {
+  if (meters < 380) return 0;
+  if (meters < 860) return 1;
+  if (meters < 1450) return 2;
+  return 3;
+}
