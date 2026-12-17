@@ -4,6 +4,7 @@ import { BIOMES } from '../art';
 import { Backdrop } from '../backdrop';
 import {
   BASE_SPEED,
+  chunkPace,
   biomeIndexFor,
   BUFFER_MS,
   CELL,
@@ -18,6 +19,8 @@ import {
   JUMP_V,
   MAX_COMBO,
   MAX_SPEED,
+  runSpeed,
+  START_SPEED,
   PHASE_CD_MS,
   COARSE,
   REDUCE_MOTION,
@@ -110,7 +113,7 @@ export class GameScene extends Phaser.Scene {
   private best = 0;
   private surpassed = false;
   private biome = 0;
-  private speed = BASE_SPEED;
+  private speed = START_SPEED;
   private cursorX = 0;
   private tutorial = 0;
   private lastChunk = '';
@@ -259,7 +262,7 @@ export class GameScene extends Phaser.Scene {
     this.best = loadSave().best;
     this.surpassed = false;
     this.biome = 0;
-    this.speed = BASE_SPEED;
+    this.speed = START_SPEED;
     this.cursorX = 0;
     this.tutorial = 0;
     this.lastChunk = '';
@@ -337,7 +340,7 @@ export class GameScene extends Phaser.Scene {
   private control(input: FrameInput, dt: number): void {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     this.player.setData('world', this.world);
-    this.speed = Math.min(MAX_SPEED, BASE_SPEED + this.meters * 0.11);
+    this.speed = runSpeed(this.meters);
     body.setVelocityX(this.speed);
     audio.setRunBpm(this.speed);
 
@@ -514,7 +517,7 @@ export class GameScene extends Phaser.Scene {
     else if (this.landTimer > 0) this.player.setFrame(9);
     else {
       if (this.player.anims.currentAnim?.key !== 'run' || !this.player.anims.isPlaying) this.player.play('run');
-      this.player.anims.timeScale = Phaser.Math.Clamp(this.speed / BASE_SPEED, 0.85, 1.7);
+      this.player.anims.timeScale = Phaser.Math.Clamp(this.speed / BASE_SPEED, 0.62, 1.7);
     }
     this.visual.setPosition(this.player.x, this.player.y);
     this.visual.setFrame(this.player.frame.name);
@@ -856,6 +859,9 @@ export class GameScene extends Phaser.Scene {
     if (this.tutorial < TUTORIAL_IDS.length) {
       chunk = chunkById(TUTORIAL_IDS[this.tutorial]);
       this.tutorial += 1;
+    } else if (this.lastChunk === 'shell') {
+      chunk = chunkById('relief');
+      this.sinceRelief = 0;
     } else {
       const tier = tierFor(this.meters);
       chunk = pickChunk(tier, this.lastChunk, this.sinceRelief);
@@ -866,7 +872,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private stamp(chunk: Chunk): void {
-    const scale = this.speed / BASE_SPEED;
+    const scale = this.speed / chunkPace(this.meters);
     const origin = this.cursorX;
     const biome = BIOMES[this.biome].id;
     for (const seg of chunk.floors) {
