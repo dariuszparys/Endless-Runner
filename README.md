@@ -6,7 +6,7 @@ It grew out of Dariusz Parys’s old Microsoft Virtual Academy endless runner (t
 
 ## Play
 
-You run on your own. Jump the mines, slide the saws, and phase when a gate or a floor belongs to the other world.
+You run on your own. The opening is slow, so the first jumps and phases have time to land, and the pace climbs as the meters do. Jump the mines, slide the saws, and phase when a gate or a floor belongs to the other world.
 
 **Phase** swaps day and night. The world you leave behind turns ghostly: its floors, mines, and coins stop being real. For a brief moment after the swap you can slip through a hazard in the world you just entered and shatter it. The ghost you leave behind keeps running in the old world, grabbing that world’s coins and breaking its hazards, then fades.
 

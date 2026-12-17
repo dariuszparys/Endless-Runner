@@ -3,8 +3,25 @@ export const VIEW_H = 540;
 export const GROUND_Y = 448;
 export const CELL = 32;
 
+export const START_SPEED = 210;
 export const BASE_SPEED = 380;
 export const MAX_SPEED = 560;
+
+/** Visual run speed in px/s. 0 m is 210. It eases toward 560 and is about 552 by 1600 m. */
+export function runSpeed(meters: number): number {
+  const rise = 1 - Math.exp(-Math.max(0, meters) / 420);
+  return START_SPEED + (MAX_SPEED - START_SPEED) * rise;
+}
+
+/**
+ * Chunk spacing reference in px/s. Time between cells is CELL / pace.
+ * 0 m is 270 (119 ms/cell). By 640 m it is back to 380 (84 ms/cell), the density the course was built for.
+ */
+export function chunkPace(meters: number): number {
+  const t = Math.min(1, Math.max(0, meters) / 640);
+  const s = t * t * (3 - 2 * t);
+  return 270 + (BASE_SPEED - 270) * s;
+}
 export const GRAVITY = 3000;
 export const JUMP_V = -910;
 export const JUMP_CUT = 0.5;
