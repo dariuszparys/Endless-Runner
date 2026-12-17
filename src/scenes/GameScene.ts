@@ -21,6 +21,8 @@ import {
   PHASE_CD_MS,
   COARSE,
   REDUCE_MOTION,
+  SHIELD_MS,
+  SHIELD_WARN_MS,
   SLIDE_MIN_MS,
   SLIP_MS,
   textStyle,
@@ -37,7 +39,7 @@ import { commitRun, loadSave } from '../save';
 interface Prop {
   sprite: Phaser.GameObjects.Sprite;
   world: WorldId;
-  kind: 'floor' | 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'deco';
+  kind: 'floor' | 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'deco' | 'shield';
   baseY: number;
 }
 
@@ -58,10 +60,12 @@ export class GameScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
   private visual!: Phaser.GameObjects.Image;
   private glow!: Phaser.GameObjects.Image;
+  private shellAura!: Phaser.GameObjects.Image;
   private echo!: Phaser.Physics.Arcade.Sprite;
   private floors!: Phaser.Physics.Arcade.StaticGroup;
   private hazards!: Phaser.Physics.Arcade.Group;
   private coinGroup!: Phaser.Physics.Arcade.Group;
+  private shells!: Phaser.Physics.Arcade.Group;
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   private ribbon!: Phaser.GameObjects.Graphics;
   private hud!: Phaser.GameObjects.Container;
@@ -100,6 +104,9 @@ export class GameScene extends Phaser.Scene {
   private comboTimer = 0;
   private coinPoints = 0;
   private echoPoints = 0;
+  private shellPoints = 0;
+  private shieldLeft = 0;
+  private shieldTick = 0;
   private best = 0;
   private surpassed = false;
   private biome = 0;
@@ -154,6 +161,7 @@ export class GameScene extends Phaser.Scene {
     this.floors = this.physics.add.staticGroup();
     this.hazards = this.physics.add.group({ allowGravity: false, immovable: true });
     this.coinGroup = this.physics.add.group({ allowGravity: false, immovable: true });
+    this.shells = this.physics.add.group({ allowGravity: false, immovable: true });
 
     this.player = this.physics.add.sprite(200, GROUND_Y, 'runner', 0);
     this.player.setOrigin(0.5, 1).setAlpha(0).setDepth(11);
@@ -166,6 +174,11 @@ export class GameScene extends Phaser.Scene {
 
     this.visual = this.add.image(200, GROUND_Y, 'runner', 0).setOrigin(0.5, 1).setDepth(12);
     this.glow = this.add.image(200, GROUND_Y - 28, 'glow').setDepth(11).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55).setTint(0xffe08a);
+    this.shellAura = this.add
+      .image(200, GROUND_Y - 28, 'shell-day')
+      .setDepth(12.4)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(false);
     this.echo = this.physics.add.sprite(-800, -400, 'runner', 0);
     this.echo.setOrigin(0.5, 1).setDepth(10).setVisible(false).setActive(false);
     this.echo.setSize(26, 46);
@@ -192,6 +205,8 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.echo, this.hazards, this.onEchoHazard, undefined, this);
     this.physics.add.overlap(this.player, this.coinGroup, this.onPlayerCoin, undefined, this);
     this.physics.add.overlap(this.echo, this.coinGroup, this.onEchoCoin, undefined, this);
+    this.physics.add.overlap(this.player, this.shells, this.onPlayerShell, undefined, this);
+    this.physics.add.overlap(this.echo, this.shells, this.onEchoShell, undefined, this);
     this.physics.add.collider(this.hazards, this.floors, this.onHazardLand, this.shouldLandHazard, this);
 
     this.buildHud();
@@ -237,6 +252,10 @@ export class GameScene extends Phaser.Scene {
     this.comboTimer = 0;
     this.coinPoints = 0;
     this.echoPoints = 0;
+    this.shellPoints = 0;
+    this.shieldLeft = 0;
+    this.shieldTick = 0;
+    this.shieldTick = 0;
     this.best = loadSave().best;
     this.surpassed = false;
     this.biome = 0;
@@ -428,6 +447,7 @@ export class GameScene extends Phaser.Scene {
     this.prevVy = body.velocity.y;
 
     this.runTime += dt;
+    this.tickShield(dt);
     this.meters = Math.max(0, (this.player.x - this.startX) / 46);
     const hundred = Math.floor(this.meters / 100);
     if (hundred > this.marks) {
@@ -505,6 +525,7 @@ export class GameScene extends Phaser.Scene {
     this.visual.setScale(this.squashX, this.squashY);
     this.glow.setPosition(this.visual.x, this.visual.y - 28);
     this.glow.setTint(this.world === 'day' ? 0xffe08a : 0x9af6ff);
+    this.placeShellAura();
     const mixGoal = this.world === 'night' ? 1 : 0;
     this.worldMix += (mixGoal - this.worldMix) * 0.18;
 
@@ -560,6 +581,12 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (prop.kind === 'saw') {
         prop.sprite.rotation += 0.012;
+      } else if (prop.kind === 'shield') {
+        prop.sprite.rotation += 0.04;
+        const y = prop.baseY + Math.sin(time / 220 + prop.sprite.x) * 7;
+        prop.sprite.y = y;
+        (prop.sprite.body as Phaser.Physics.Arcade.Body).reset(prop.sprite.x, y);
+        this.pullShell(prop);
       }
     }
   }
@@ -571,6 +598,83 @@ export class GameScene extends Phaser.Scene {
     if (dx * dx + dy * dy > 76 * 76) return;
     prop.sprite.x += dx * 0.22;
     prop.baseY += dy * 0.22;
+  }
+
+  private pullShell(prop: Prop): void {
+    if (prop.world !== this.world) return;
+    const dx = this.player.x - prop.sprite.x;
+    const dy = this.player.y - 24 - prop.baseY;
+    if (dx * dx + dy * dy > 68 * 68) return;
+    prop.sprite.x += dx * 0.18;
+    prop.baseY += dy * 0.18;
+  }
+
+  private tickShield(dt: number): void {
+    if (this.shieldLeft <= 0) return;
+    const before = this.shieldLeft;
+    this.shieldLeft = Math.max(0, this.shieldLeft - dt);
+    if (before > SHIELD_WARN_MS && this.shieldLeft <= SHIELD_WARN_MS) this.shieldTick = 0;
+    if (this.shieldLeft > 0 && this.shieldLeft <= SHIELD_WARN_MS) {
+      this.shieldTick -= dt;
+      if (this.shieldTick <= 0) {
+        this.shieldTick = 170;
+        audio.shellWarn();
+      }
+    }
+    if (this.shieldLeft === 0) this.popShell();
+  }
+
+  private placeShellAura(): void {
+    if (this.shieldLeft <= 0) {
+      this.shellAura.setVisible(false);
+      return;
+    }
+    const warn = this.shieldLeft <= SHIELD_WARN_MS;
+    const flicker = warn ? 0.4 + 0.6 * Math.abs(Math.sin(this.time.now / 55)) : 0.92;
+    this.shellAura.setVisible(true);
+    this.shellAura.setTexture(this.world === 'night' ? 'shell-night' : 'shell-day');
+    this.shellAura.setPosition(this.visual.x, this.visual.y - 26);
+    this.shellAura.setRotation(this.time.now / 260);
+    this.shellAura.setScale((warn ? 1.42 : 1.28) + (warn ? 0.1 * Math.sin(this.time.now / 70) : 0));
+    this.shellAura.setAlpha(flicker);
+  }
+
+  private grantShell(x: number, y: number): void {
+    this.shieldLeft = SHIELD_MS;
+    this.shieldTick = 0;
+    audio.shell();
+    this.popup(x, y - 18, 'SHELL', '#fff1a8');
+    this.dust.explode(14, x, y);
+    this.flash(this.world === 'night' ? 0x9af6ff : 0xffe08a, 0.28);
+  }
+
+  private popShell(): void {
+    this.shieldLeft = 0;
+    this.shieldTick = 0;
+    audio.shellPop();
+    this.dust.explode(20, this.visual.x, this.visual.y - 26);
+    this.flash(0xfff1a8, 0.34);
+    this.shake(90, 0.005);
+    this.popup(this.visual.x, this.visual.y - 46, 'POP', '#ffd0d0');
+    this.shellAura.setVisible(false);
+  }
+
+  private onPlayerShell = (_player: unknown, shell: unknown): void => {
+    this.takeShell(shell as Phaser.Physics.Arcade.Sprite, false);
+  };
+
+  private onEchoShell = (_echo: unknown, shell: unknown): void => {
+    if (this.echoLife <= 0) return;
+    this.takeShell(shell as Phaser.Physics.Arcade.Sprite, true);
+  };
+
+  private takeShell(shell: Phaser.Physics.Arcade.Sprite, byEcho: boolean): void {
+    if (!this.alive || !shell.active || shell.getData('gone')) return;
+    const world = shell.getData('world') as WorldId;
+    const owner = byEcho ? this.echoWorld : this.world;
+    if (world !== 'both' && world !== owner) return;
+    this.vanish(shell);
+    this.grantShell(shell.x, shell.y);
   }
 
   private pushTrail(): void {
@@ -613,7 +717,11 @@ export class GameScene extends Phaser.Scene {
     if (world !== 'both' && world !== this.world) return;
     if (this.sliding && haz.getData('kind') === 'saw') return;
     if (this.slipLeft > 0) {
-      this.breakHazard(haz, true);
+      this.breakHazard(haz, true, 'slip');
+      return;
+    }
+    if (this.shieldLeft > 0) {
+      this.breakHazard(haz, true, 'shell');
       return;
     }
     this.kill();
@@ -681,16 +789,18 @@ export class GameScene extends Phaser.Scene {
     this.dust.explode(8, coin.x, coin.y);
   }
 
-  private breakHazard(haz: Phaser.Physics.Arcade.Sprite, byPlayer: boolean): void {
+  private breakHazard(haz: Phaser.Physics.Arcade.Sprite, byPlayer: boolean, style: 'slip' | 'echo' | 'shell' = 'echo'): void {
     if (!this.alive || !haz.active || haz.getData('gone')) return;
     this.vanish(haz);
     this.echoes += 1;
     const mult = this.combo;
     this.raiseCombo();
     const pts = 250 * mult;
-    this.echoPoints += pts;
-    this.popup(haz.x, haz.y - 24, `+${pts}`, '#c9fff6');
-    audio.echo();
+    if (style === 'shell') this.shellPoints += pts;
+    else this.echoPoints += pts;
+    this.popup(haz.x, haz.y - 24, style === 'shell' ? `SMASH +${pts}` : `+${pts}`, style === 'shell' ? '#fff1a8' : '#c9fff6');
+    if (style === 'shell') audio.shellSmash();
+    else audio.echo();
     this.dust.explode(byPlayer ? 16 : 10, haz.x, haz.y);
     this.hitStop(byPlayer ? 50 : 32);
     this.shake(70, byPlayer ? 0.006 : 0.0035);
@@ -792,6 +902,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnPiece(piece: Piece, x: number): void {
+    if (piece.kind === 'shield') {
+      const y = GROUND_Y - piece.lift;
+      const key = piece.world === 'night' ? 'shell-night' : 'shell-day';
+      const shell = this.shells.create(x, y, key) as Phaser.Physics.Arcade.Sprite;
+      shell.setImmovable(true);
+      const body = shell.body as Phaser.Physics.Arcade.Body;
+      body.setAllowGravity(false);
+      body.setCircle(16, 8, 8);
+      shell.setDepth(7);
+      shell.setData('world', piece.world);
+      shell.setData('kind', 'shield');
+      this.props.push({ sprite: shell, world: piece.world, kind: 'shield', baseY: y });
+      return;
+    }
+
     if (piece.kind === 'coin') {
       const y = GROUND_Y - piece.lift;
       const key = piece.world === 'night' ? 'coin-night' : 'coin-day';
@@ -829,7 +954,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private totalScore(): number {
-    return Math.floor(this.meters) * 10 + this.coinPoints + this.echoPoints;
+    return Math.floor(this.meters) * 10 + this.coinPoints + this.echoPoints + this.shellPoints;
   }
 
   private kill(): void {
@@ -851,6 +976,7 @@ export class GameScene extends Phaser.Scene {
       ease: 'Quad.easeOut',
     });
     this.glow.setVisible(false);
+    this.shellAura.setVisible(false);
     const result = this.makeResult();
     this.time.delayedCall(920, () => {
       if (this.physics.world?.isPaused) this.physics.world.resume();
@@ -878,6 +1004,7 @@ export class GameScene extends Phaser.Scene {
       distPoints: Math.floor(this.meters) * 10,
       coinPoints: this.coinPoints,
       echoPoints: this.echoPoints,
+      shellPoints: this.shellPoints,
       rank: saved.rank,
       isNewBest: saved.isNewBest,
       runId: saved.runId,
@@ -991,6 +1118,14 @@ export class GameScene extends Phaser.Scene {
     this.cdGfx.fillRoundedRect(90, 86, 140, 10, 5);
     this.cdGfx.fillStyle(night ? 0x7ef0ff : 0xffd56a, 1);
     this.cdGfx.fillRoundedRect(90, 86, Math.max(6, 140 * t), 10, 5);
+    if (this.shieldLeft > 0) {
+      const left = this.shieldLeft / SHIELD_MS;
+      const warn = this.shieldLeft <= SHIELD_WARN_MS;
+      this.cdGfx.fillStyle(0x071018, 0.45);
+      this.cdGfx.fillRoundedRect(24, 108, 150, 8, 4);
+      this.cdGfx.fillStyle(warn ? 0xff6b6b : 0xfff1a8, 1);
+      this.cdGfx.fillRoundedRect(24, 108, Math.max(4, 150 * left), 8, 4);
+    }
 
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
