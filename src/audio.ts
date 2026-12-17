@@ -116,6 +116,25 @@ class AudioBus {
     this.tone(784, 0.16, 'sine', 0.04);
   }
 
+  shell(): void {
+    this.tone(494, 0.08, 'triangle', 0.05);
+    this.tone(784, 0.16, 'sine', 0.045);
+  }
+
+  shellWarn(): void {
+    this.tone(988, 0.045, 'square', 0.028);
+  }
+
+  shellPop(): void {
+    this.tone(720, 0.18, 'sawtooth', 0.04, 70);
+    this.burst(0.14, 0.045, 1100);
+  }
+
+  shellSmash(): void {
+    this.tone(160, 0.07, 'square', 0.05, 70);
+    this.tone(523, 0.1, 'triangle', 0.045);
+  }
+
   death(): void {
     this.tone(380, 0.45, 'sawtooth', 0.05, 48);
     this.burst(0.32, 0.06, 360);

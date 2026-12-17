@@ -289,6 +289,8 @@ export function generateArt(scene: Phaser.Scene): void {
   canvasTex(scene, 'mine-day', 40, 40, (ctx) => drawBomb(ctx, '#e29a3a', '#fff0c4', '#ffd56a'));
   canvasTex(scene, 'mine-night', 40, 40, (ctx) => drawBomb(ctx, '#3a4c88', '#c9f6ff', '#7ef0ff'));
   canvasTex(scene, 'saw', 44, 44, drawSaw);
+  canvasTex(scene, 'shell-day', 48, 48, (ctx) => drawShell(ctx, false));
+  canvasTex(scene, 'shell-night', 48, 48, (ctx) => drawShell(ctx, true));
   canvasTex(scene, 'laser', 48, 340, drawLaser);
   canvasTex(scene, 'soft', 24, 24, (ctx) => {
     const g = ctx.createRadialGradient(12, 12, 1, 12, 12, 12);
@@ -723,6 +725,30 @@ function drawBomb(ctx: CanvasRenderingContext2D, body: string, shine: string, sp
   ctx.beginPath();
   ctx.arc(20, 23, 14, 0, Math.PI * 2);
   ctx.stroke();
+}
+
+function drawShell(ctx: CanvasRenderingContext2D, night: boolean): void {
+  const rim = night ? '#d8fbff' : '#fff3c4';
+  const band = night ? '#3ec8e0' : '#ffb03a';
+  const core = night ? '#9af6ff' : '#ffe08a';
+  ctx.strokeStyle = band;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(24, 24, 15, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(24, 24, 15, -0.9, 1.15);
+  ctx.stroke();
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.moveTo(24, 6);
+  ctx.lineTo(27, 11);
+  ctx.lineTo(24, 16);
+  ctx.lineTo(21, 11);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawSaw(ctx: CanvasRenderingContext2D): void {

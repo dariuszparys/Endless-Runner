@@ -14,6 +14,8 @@ export const PHASE_CD_MS = 680;
 export const SLIP_MS = 190;
 export const SLIDE_MIN_MS = 240;
 export const ECHO_LIFE_MS = 700;
+export const SHIELD_MS = 2600;
+export const SHIELD_WARN_MS = 900;
 export const MAX_COMBO = 8;
 export const COMBO_WINDOW_MS = 2400;
 
@@ -42,6 +44,7 @@ export interface RunResult {
   distPoints: number;
   coinPoints: number;
   echoPoints: number;
+  shellPoints: number;
   rank: number;
   isNewBest: boolean;
   runId: string;

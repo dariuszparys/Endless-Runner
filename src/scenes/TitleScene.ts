@@ -82,16 +82,17 @@ export class TitleScene extends Phaser.Scene {
       'SPACE  jump          DOWN  slide          SHIFT  phase',
       'A gamepad jumps, X phases, Start pauses',
       'Phase through a gate and your echo keeps the world you left.',
+      'A shell lives in one world. Take it, then smash.',
     ];
     help.forEach((line, i) => {
       this.add
-        .text(VIEW_W / 2, 250 + i * 28, line, textStyle(15, i === 2 ? '#c9fff2' : '#fff8ee'))
+        .text(VIEW_W / 2, 244 + i * 26, line, textStyle(15, i >= 2 ? '#c9fff2' : '#fff8ee'))
         .setOrigin(0.5)
         .setDepth(20);
     });
 
     this.prompt = this.add
-      .text(VIEW_W / 2, 360, 'PRESS START', textStyle(28, '#fff8ee', true))
+      .text(VIEW_W / 2, 372, 'PRESS START', textStyle(28, '#fff8ee', true))
       .setOrigin(0.5)
       .setDepth(20);
     this.add

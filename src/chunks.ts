@@ -1,6 +1,6 @@
 import type { WorldId } from './config';
 
-export type PieceKind = 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop';
+export type PieceKind = 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'shield';
 
 export interface FloorSeg {
   x: number;
@@ -112,6 +112,21 @@ export const CHUNKS: Chunk[] = [
       { kind: 'coin', x: 12, lift: 86, world: 'day' },
       { kind: 'coin', x: 14, lift: 130, world: 'day' },
       { kind: 'coin', x: 16, lift: 86, world: 'day' },
+    ],
+  },
+  {
+    id: 'shell',
+    w: 32,
+    minTier: 0,
+    maxTier: 4,
+    tutorial: true,
+    hint: 'A SHELL lives in one world. Phase in, then smash.',
+    floors: [both(0, 32)],
+    pieces: [
+      { kind: 'coin', x: 3, lift: 90, world: 'both' },
+      { kind: 'shield', x: 8, lift: 100, world: 'night' },
+      { kind: 'laser', x: 20, lift: 0, world: 'day' },
+      { kind: 'mine', x: 26, lift: 20, world: 'both' },
     ],
   },
   {
@@ -248,6 +263,7 @@ export const CHUNKS: Chunk[] = [
     maxTier: 4,
     floors: [both(0, 36)],
     pieces: [
+      { kind: 'shield', x: 5, lift: 108, world: 'night' },
       { kind: 'laser', x: 8, lift: 0, world: 'day' },
       { kind: 'coin', x: 8, lift: 210, world: 'night' },
       { kind: 'coin', x: 12, lift: 100, world: 'night' },
@@ -286,6 +302,7 @@ export const CHUNKS: Chunk[] = [
     maxTier: 4,
     floors: [both(0, 30)],
     pieces: [
+      { kind: 'shield', x: 6, lift: 112, world: 'night' },
       { kind: 'drop', x: 8, lift: 300, world: 'day' },
       { kind: 'coin', x: 8, lift: 80, world: 'night' },
       { kind: 'drop', x: 16, lift: 300, world: 'night' },
@@ -304,6 +321,7 @@ export const CHUNKS: Chunk[] = [
       { kind: 'coin', x: 10, lift: 100, world: 'night' },
       { kind: 'saw', x: 16, lift: 50, world: 'both' },
       { kind: 'coin', x: 16, lift: 22, world: 'both' },
+      { kind: 'shield', x: 18, lift: 104, world: 'day' },
       { kind: 'coin', x: 22, lift: 110, world: 'day' },
       { kind: 'laser', x: 30, lift: 0, world: 'night' },
       { kind: 'bob', x: 35, lift: 120, world: 'both' },
@@ -320,7 +338,7 @@ export function chunkById(id: string): Chunk {
   return chunk;
 }
 
-export const TUTORIAL_IDS = ['intro', 'slide', 'phase', 'nightbridge', 'daybridge'];
+export const TUTORIAL_IDS = ['intro', 'slide', 'phase', 'nightbridge', 'daybridge', 'shell'];
 
 export function pickChunk(tier: number, lastId: string, sinceRelief: number): Chunk {
   let pool = CHUNKS.filter(

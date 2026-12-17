@@ -10,7 +10,9 @@ You run on your own. Jump the mines, slide the saws, and phase when a gate or a 
 
 **Phase** swaps day and night. The world you leave behind turns ghostly: its floors, mines, and coins stop being real. For a brief moment after the swap you can slip through a hazard in the world you just entered and shatter it. The ghost you leave behind keeps running in the old world, grabbing that world’s coins and breaking its hazards, then fades.
 
-The course is a chain of chunks. The first few teach jump, slide, and phase. After that the chunks are picked from a pool that gets meaner as the meters climb: gaps, staircases, gates that alternate worlds, bombs that drop, and a violet storm. Four biomes scroll by. Mint Hills, Honey Orchard, Tideglass, Violet Storm.
+The course is a chain of chunks. The first few teach jump, slide, phase, and the shell. After that the chunks are picked from a pool that gets meaner as the meters climb: gaps, staircases, gates that alternate worlds, bombs that drop, and a violet storm. Four biomes scroll by. Mint Hills, Honey Orchard, Tideglass, Violet Storm.
+
+A **shell** is a rare ring that exists in only one world, so you have to phase (and usually jump) to take it. It lasts a little over two seconds. While it is up, touching a hazard shatters that hazard and feeds your combo instead of ending the run. Pits still kill you, and the ring pops on its own. The last moment flickers and ticks. Grabbing another shell only refreshes the timer. Most of the course has no shell at all, so the difficulty still bites once it pops.
 
 Score is `meters × 10`, plus coins and shattered hazards multiplied by a combo that climbs when you keep collecting and cools off when you don’t. Your best run and a local top 8 are stored in this browser under `echo-run-save-v1`.
 
@@ -47,6 +49,7 @@ npm run preview
 ## Credits
 
 - Original game and the idea of a mint runner dodging bombs for meters and coins: Dariusz Parys, for the Microsoft Virtual Academy HTML5 course. The legacy Phaser 2 project remains in `MVAEndlessRunner/` and is not what `npm run dev` serves.
+- The shell is a reimagining of Dariusz’s 2025 shield collectible: a short pickup that lets you smash a hazard instead of dying to it. The ring, the one-world placement, and the shell sounds are new and generated in code. Nothing was taken from the old shield art.
 - Echo Run’s art is drawn in code at startup. No external sprites.
 - Music and sound effects are synthesized in the browser with the Web Audio API. No audio files.
 - [Fredoka](https://fonts.google.com/specimen/Fredoka) by the Fredoka Project Authors, used for the UI under the SIL Open Font License 1.1. See `public/licenses/Fredoka-OFL.txt`.
