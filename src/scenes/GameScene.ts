@@ -36,7 +36,7 @@ import {
   type WorldId,
 } from '../config';
 import { chunkById, pickChunk, TUTORIAL_IDS, type Chunk, type Piece } from '../chunks';
-import { readInput, type FrameInput } from '../input';
+import { adaptHint, openingHint, readInput, type FrameInput } from '../input';
 import { commitRun, loadSave } from '../save';
 
 interface Prop {
@@ -116,6 +116,7 @@ export class GameScene extends Phaser.Scene {
   private speed = START_SPEED;
   private cursorX = 0;
   private tutorial = 0;
+  private onboarded = false;
   private lastChunk = '';
   private sinceRelief = 0;
   private coyote = COYOTE_MS;
@@ -235,6 +236,8 @@ export class GameScene extends Phaser.Scene {
       this.anims.globalTimeScale = 1;
     });
 
+    if (this.onboarded) this.showBanner('Easy start.');
+
     if (DEBUG || PROBE) {
       (window as unknown as { __echo?: GameScene }).__echo = this;
     }
@@ -264,7 +267,8 @@ export class GameScene extends Phaser.Scene {
     this.biome = 0;
     this.speed = START_SPEED;
     this.cursorX = 0;
-    this.tutorial = 0;
+    this.onboarded = loadSave().onboarded;
+    this.tutorial = this.onboarded ? TUTORIAL_IDS.length : 0;
     this.lastChunk = '';
     this.sinceRelief = 0;
     this.coyote = COYOTE_MS;
@@ -859,7 +863,7 @@ export class GameScene extends Phaser.Scene {
     if (this.tutorial < TUTORIAL_IDS.length) {
       chunk = chunkById(TUTORIAL_IDS[this.tutorial]);
       this.tutorial += 1;
-    } else if (this.lastChunk === 'shell') {
+    } else if (this.lastChunk === 'shell' || this.lastChunk === '') {
       chunk = chunkById('relief');
       this.sinceRelief = 0;
     } else {
@@ -1140,10 +1144,10 @@ export class GameScene extends Phaser.Scene {
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;
       this.hint.setAlpha(Math.min(1, this.hintTimer / 280));
-    } else if (this.runTime < 8000) {
-      this.hint.setText('SPACE jump    DOWN slide    SHIFT phase    P pause');
+    } else if (!this.onboarded && this.runTime < 8000) {
+      this.hint.setText(openingHint(this.lastInput?.device ?? 'keyboard'));
       this.hint.setAlpha(0.9);
-    } else if (this.hint.alpha > 0 && this.hint.text.startsWith('SPACE')) {
+    } else if (this.hint.alpha > 0 && this.runTime >= 8000 && this.hintTimer <= 0) {
       this.hint.setAlpha(0);
     }
   }
@@ -1155,7 +1159,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showHint(msg: string): void {
-    this.hint.setText(msg);
+    this.hint.setText(adaptHint(msg, this.lastInput?.device ?? 'keyboard'));
     this.hint.setAlpha(1);
     this.hintTimer = 3400;
   }

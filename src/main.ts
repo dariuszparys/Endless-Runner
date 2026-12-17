@@ -7,6 +7,7 @@ import { DEBUG, GRAVITY, VIEW_H, VIEW_W } from './config';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
+import { OnboardScene } from './scenes/OnboardScene';
 import { PreloadScene } from './scenes/PreloadScene';
 import { TitleScene } from './scenes/TitleScene';
 
@@ -46,5 +47,5 @@ new Phaser.Game({
     keyboard: true,
     gamepad: true,
   },
-  scene: [BootScene, PreloadScene, TitleScene, GameScene, GameOverScene],
+  scene: [BootScene, PreloadScene, TitleScene, OnboardScene, GameScene, GameOverScene],
 });
