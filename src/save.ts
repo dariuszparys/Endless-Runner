@@ -11,15 +11,22 @@ interface SaveData {
   best: number;
   muted: boolean;
   board: BoardEntry[];
+  /** Finished the practice course. Optional so older saves still load. */
+  onboarded: boolean;
 }
 
 const KEY = 'echo-run-save-v1';
 const MAX_BOARD = 8;
 
-const EMPTY: SaveData = { best: 0, muted: false, board: [] };
+const EMPTY: SaveData = { best: 0, muted: false, board: [], onboarded: false };
 
 function clone(data: SaveData): SaveData {
-  return { best: data.best, muted: data.muted, board: data.board.map((e) => ({ ...e })) };
+  return {
+    best: data.best,
+    muted: data.muted,
+    onboarded: data.onboarded,
+    board: data.board.map((e) => ({ ...e })),
+  };
 }
 
 export function loadSave(): SaveData {
@@ -32,6 +39,7 @@ export function loadSave(): SaveData {
     return {
       best: typeof parsed.best === 'number' ? parsed.best : board[0]?.score ?? 0,
       muted: !!parsed.muted,
+      onboarded: parsed.onboarded === true,
       board: board.slice(0, MAX_BOARD),
     };
   } catch {
@@ -51,6 +59,18 @@ export function writeSave(data: SaveData): void {
   } catch {
     // Private mode and full disks should not break a run.
   }
+}
+
+export function isFreshVisit(): boolean {
+  const save = loadSave();
+  return save.best === 0 && save.board.length === 0 && !save.onboarded;
+}
+
+export function markOnboarded(): void {
+  const save = loadSave();
+  if (save.onboarded) return;
+  save.onboarded = true;
+  writeSave(save);
 }
 
 export function commitRun(run: {

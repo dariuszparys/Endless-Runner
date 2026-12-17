@@ -87,6 +87,8 @@ export class GameOverScene extends Phaser.Scene {
       this.scene.restart(this.result);
     });
     this.add.text(VIEW_W / 2, 472, 'SPACE retries     ESC title', textStyle(14, '#fff8ee', true)).setOrigin(0.5).setDepth(20);
+    this.input.keyboard?.resetKeys();
+    readInput(this);
     void retry;
     void title;
     void clear;

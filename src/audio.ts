@@ -144,6 +144,10 @@ class AudioBus {
     this.tone(680, 0.045, 'sine', 0.04);
   }
 
+  miss(): void {
+    this.tone(196, 0.1, 'square', 0.028, 120);
+  }
+
   milestone(): void {
     this.tone(880, 0.1, 'triangle', 0.045);
     this.tone(1320, 0.14, 'sine', 0.035);

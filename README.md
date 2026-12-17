@@ -8,6 +8,10 @@ It grew out of Dariusz Parys’s old Microsoft Virtual Academy endless runner (t
 
 You run on your own. The opening is slow, so the first jumps and phases have time to land, and the pace climbs as the meters do. Jump the mines, slide the saws, and phase when a gate or a floor belongs to the other world.
 
+The title screen offers a practice course before a scored run. Practice teaches jump, slide, phase, and the shell one step at a time, and it waits until you have done the action before it moves on. A mistake resets that step. There is no score and no game over, and practice does not change your best. You can leave it and replay it from the title whenever you want. The first time you open the game, with nothing saved yet, practice is the highlighted choice, and a run is still one move or one tap away.
+
+Finishing practice is remembered in this browser, in the same `echo-run-save-v1` save as your best scores. A later run still starts at the slow opening pace. It skips the long lesson chunks, because you already practiced them, and begins on a quiet stretch of coins. If you skip practice, a real run still teaches those chunks while the pace is easy.
+
 **Phase** swaps day and night. The world you leave behind turns ghostly: its floors, mines, and coins stop being real. For a brief moment after the swap you can slip through a hazard in the world you just entered and shatter it. The ghost you leave behind keeps running in the old world, grabbing that world’s coins and breaking its hazards, then fades.
 
 The course is a chain of chunks. The first few teach jump, slide, phase, and the shell. After that the chunks are picked from a pool that gets meaner as the meters climb: gaps, staircases, gates that alternate worlds, bombs that drop, and a violet storm. Four biomes scroll by. Mint Hills, Honey Orchard, Tideglass, Violet Storm.
@@ -26,7 +30,7 @@ Score is `meters × 10`, plus coins and shattered hazards multiplied by a combo 
 | Pause | Esc, P | Start | — |
 | Mute | M | — | — |
 
-On the title screen, Enter, Space, or a click starts the run. On the game over screen, Space retries and Esc returns to the title. Jumping is a little forgiving: you can still jump a moment after leaving a ledge, a press just before you land is remembered, and letting go early hops shorter.
+On the title screen, Left and Right choose Practice or Run, and Space, Enter, or Start confirms the highlighted choice. A click or a tap on either word starts that mode. The words follow the last device you used: keyboard, gamepad, or touch. Esc leaves practice without marking it finished. At the end of practice, Space starts a real run and Esc returns to the title. On the game over screen, Space retries and Esc returns to the title. Jumping is a little forgiving: you can still jump a moment after leaving a ledge, a press just before you land is remembered, and letting go early hops shorter.
 
 Touch buttons appear on coarse pointers and after the first touch.
 
@@ -51,6 +55,6 @@ npm run preview
 - Original game and the idea of a mint runner dodging bombs for meters and coins: Dariusz Parys, for the Microsoft Virtual Academy HTML5 course. The legacy Phaser 2 project remains in `MVAEndlessRunner/` and is not what `npm run dev` serves.
 - The shell is a reimagining of Dariusz’s 2025 shield collectible: a short pickup that lets you smash a hazard instead of dying to it. The ring, the one-world placement, and the shell sounds are new and generated in code. Nothing was taken from the old shield art.
 - Echo Run’s art is drawn in code at startup. No external sprites.
-- Music and sound effects are synthesized in the browser with the Web Audio API. No audio files.
+- Music and sound effects are synthesized in the browser with the Web Audio API. No audio files. The soft tone when a practice step resets is synthesized the same way.
 - [Fredoka](https://fonts.google.com/specimen/Fredoka) by the Fredoka Project Authors, used for the UI under the SIL Open Font License 1.1. See `public/licenses/Fredoka-OFL.txt`.
 - [Phaser](https://phaser.io/) 4, MIT license.
