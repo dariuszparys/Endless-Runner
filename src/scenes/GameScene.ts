@@ -42,7 +42,7 @@ import { commitRun, loadSave } from '../save';
 interface Prop {
   sprite: Phaser.GameObjects.Sprite;
   world: WorldId;
-  kind: 'floor' | 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'deco' | 'shield';
+  kind: 'floor' | 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'deco' | 'shield' | 'drone';
   baseY: number;
 }
 
@@ -56,6 +56,47 @@ function worldTint(world: WorldId): number {
   if (world === 'day') return 0xffd56a;
   if (world === 'night') return 0x9af6ff;
   return 0xffffff;
+}
+
+/** Screen lead while a drone hovers. The right edge of the view sits near player.x + 668. */
+const DRONE_LEAD = 430;
+const DRONE_LOW_Y = GROUND_Y - 18;
+const DRONE_HIGH_Y = GROUND_Y - 46;
+
+function bodiesOverlap(a: Phaser.Physics.Arcade.Body, b: Phaser.Physics.Arcade.Body): boolean {
+  return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+}
+
+function sweptOverlap(
+  prevX: number,
+  x: number,
+  body: Phaser.Physics.Arcade.Body,
+  target: Phaser.Physics.Arcade.Body,
+): boolean {
+  const left = Math.min(prevX, x) - 28;
+  const right = Math.max(prevX, x) + 28;
+  return right > target.left && left < target.right && body.bottom > target.top && body.top < target.bottom;
+}
+
+type DroneState = 'wait' | 'enter' | 'track' | 'lock' | 'dash';
+type DroneLane = 'low' | 'high';
+
+interface Drone {
+  sprite: Phaser.Physics.Arcade.Sprite;
+  glow: Phaser.GameObjects.Image;
+  world: 'day' | 'night';
+  state: DroneState;
+  lane: DroneLane;
+  anchorX: number;
+  x: number;
+  y: number;
+  timer: number;
+  baited: boolean;
+  enterFromX: number;
+  enterMs: number;
+  trackMs: number;
+  lockMs: number;
+  dashRel: number;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -119,6 +160,9 @@ export class GameScene extends Phaser.Scene {
   private onboarded = false;
   private lastChunk = '';
   private sinceRelief = 0;
+  private introducedDrone = false;
+  private drones: Drone[] = [];
+  private droneGfx!: Phaser.GameObjects.Graphics;
   private coyote = COYOTE_MS;
   private jumpBuffer = 0;
   private onGround = true;
@@ -192,6 +236,7 @@ export class GameScene extends Phaser.Scene {
     echoBody.setAllowGravity(true);
 
     this.ribbon = this.add.graphics().setDepth(9);
+    this.droneGfx = this.add.graphics().setDepth(15);
     this.dust = this.add.particles(0, 0, 'soft', {
       speed: { min: 20, max: 110 },
       angle: { min: 200, max: 340 },
@@ -271,6 +316,8 @@ export class GameScene extends Phaser.Scene {
     this.tutorial = this.onboarded ? TUTORIAL_IDS.length : 0;
     this.lastChunk = '';
     this.sinceRelief = 0;
+    this.introducedDrone = false;
+    this.drones = [];
     this.coyote = COYOTE_MS;
     this.jumpBuffer = 0;
     this.onGround = true;
@@ -399,6 +446,7 @@ export class GameScene extends Phaser.Scene {
     this.phaseCd = PHASE_CD_MS;
     this.slipLeft = SLIP_MS;
     this.spawnEcho(from);
+    this.baitDrones(from);
     audio.phase(this.world);
     audio.setSide(this.world);
     this.flash(this.world === 'night' ? 0x7ef0ff : 0xffe08a, 0.32);
@@ -487,6 +535,7 @@ export class GameScene extends Phaser.Scene {
     this.animatePlayer(body, grounded);
     this.stepEcho(dt);
     this.stepProps();
+    this.stepDrones(dt);
     this.pushTrail();
     this.drawTrail();
 
@@ -549,7 +598,8 @@ export class GameScene extends Phaser.Scene {
     const body = this.echo.body as Phaser.Physics.Arcade.Body;
     body.setVelocityX(this.speed);
     const fade = Math.min(1, this.echoLife / 160);
-    this.echo.setAlpha(0.48 * fade);
+    const baiting = this.drones.some((drone) => drone.baited && drone.world === this.echoWorld);
+    this.echo.setAlpha((baiting ? 0.82 : 0.48) * fade);
     const echoGround = body.blocked.down || body.touching.down;
     this.echo.setFrame(echoGround ? this.player.frame.name : 6);
     if (this.echoLife <= 0 || this.echo.y > VIEW_H + 80) this.dismissEcho();
@@ -740,6 +790,10 @@ export class GameScene extends Phaser.Scene {
     if (!haz.active || haz.getData('gone')) return;
     const world = haz.getData('world') as WorldId;
     if (world !== 'both' && world !== this.echoWorld) return;
+    if (haz.getData('kind') === 'drone' && haz.getData('baited')) {
+      this.breakHazard(haz, false, 'bait');
+      return;
+    }
     this.breakHazard(haz, false);
   };
 
@@ -796,21 +850,49 @@ export class GameScene extends Phaser.Scene {
     this.dust.explode(8, coin.x, coin.y);
   }
 
-  private breakHazard(haz: Phaser.Physics.Arcade.Sprite, byPlayer: boolean, style: 'slip' | 'echo' | 'shell' = 'echo'): void {
+  private breakHazard(
+    haz: Phaser.Physics.Arcade.Sprite,
+    byPlayer: boolean,
+    style: 'slip' | 'echo' | 'shell' | 'bait' = 'echo',
+  ): void {
     if (!this.alive || !haz.active || haz.getData('gone')) return;
+    const world = haz.getData('world') as WorldId;
     this.vanish(haz);
     this.echoes += 1;
     const mult = this.combo;
     this.raiseCombo();
-    const pts = 250 * mult;
+    const pts = (style === 'bait' ? 400 : 250) * mult;
     if (style === 'shell') this.shellPoints += pts;
     else this.echoPoints += pts;
-    this.popup(haz.x, haz.y - 24, style === 'shell' ? `SMASH +${pts}` : `+${pts}`, style === 'shell' ? '#fff1a8' : '#c9fff6');
+    const label = style === 'shell' ? `SMASH +${pts}` : style === 'bait' ? `BAIT +${pts}` : `+${pts}`;
+    const color = style === 'shell' || style === 'bait' ? '#fff1a8' : '#c9fff6';
+    this.popup(haz.x, haz.y - 28, label, color);
     if (style === 'shell') audio.shellSmash();
+    else if (style === 'bait') audio.baitPop();
     else audio.echo();
-    this.dust.explode(byPlayer ? 16 : 10, haz.x, haz.y);
-    this.hitStop(byPlayer ? 50 : 32);
-    this.shake(70, byPlayer ? 0.006 : 0.0035);
+    const bits = style === 'bait' ? (REDUCE_MOTION ? 8 : 24) : byPlayer ? 16 : 10;
+    this.dust.explode(bits, haz.x, haz.y);
+    if (style === 'bait') this.shatterRing(haz.x, haz.y, world === 'night' ? 0x9af6ff : 0xffd56a);
+    this.hitStop(style === 'bait' ? 70 : byPlayer ? 50 : 32);
+    this.shake(style === 'bait' ? 90 : 70, byPlayer || style === 'bait' ? 0.006 : 0.0035);
+  }
+
+  private shatterRing(x: number, y: number, tint: number): void {
+    const ring = this.add.image(x, y, 'glow').setDepth(17).setBlendMode(Phaser.BlendModes.ADD).setTint(tint);
+    if (REDUCE_MOTION) {
+      ring.setScale(1.2).setAlpha(0.4);
+      this.tweens.add({ targets: ring, alpha: 0, duration: 100, onComplete: () => ring.destroy() });
+      return;
+    }
+    ring.setScale(0.35);
+    this.tweens.add({
+      targets: ring,
+      scale: 3.6,
+      alpha: 0,
+      duration: 320,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
   }
 
   private raiseCombo(): void {
@@ -830,6 +912,7 @@ export class GameScene extends Phaser.Scene {
 
   private vanish(sprite: Phaser.Physics.Arcade.Sprite): void {
     if (sprite.getData('gone')) return;
+    this.destroyDroneFx(sprite);
     sprite.setData('gone', true);
     sprite.setActive(false).setVisible(false);
     const body = sprite.body as Phaser.Physics.Arcade.Body | Phaser.Physics.Arcade.StaticBody | null;
@@ -850,6 +933,7 @@ export class GameScene extends Phaser.Scene {
     this.props = this.props.filter((prop) => {
       if (prop.sprite.getData('gone')) return true;
       if (prop.sprite.x < left) {
+        this.destroyDroneFx(prop.sprite);
         prop.sprite.destroy();
         return false;
       }
@@ -868,8 +952,16 @@ export class GameScene extends Phaser.Scene {
       this.sinceRelief = 0;
     } else {
       const tier = tierFor(this.meters);
-      chunk = pickChunk(tier, this.lastChunk, this.sinceRelief);
-      this.sinceRelief = chunk.relief ? 0 : this.sinceRelief + 1;
+      // The first drone is taught once, on open ground, the moment the run leaves tier 0.
+      // Relief still wins if one is due, so the breather before it stays.
+      if (tier >= 1 && !this.introducedDrone && this.sinceRelief < 3) {
+        chunk = chunkById('sentry');
+        this.introducedDrone = true;
+        this.sinceRelief += 1;
+      } else {
+        chunk = pickChunk(tier, this.lastChunk, this.sinceRelief);
+        this.sinceRelief = chunk.relief ? 0 : this.sinceRelief + 1;
+      }
     }
     this.lastChunk = chunk.id;
     this.stamp(chunk);
@@ -912,6 +1004,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnPiece(piece: Piece, x: number): void {
+    if (piece.kind === 'drone') {
+      // Tier 0 and the opening chunks never roll a drone. This is a second gate.
+      if (tierFor(this.meters) < 1) return;
+      this.spawnDrone(piece.world === 'night' ? 'night' : 'day', x);
+      return;
+    }
+
     if (piece.kind === 'shield') {
       const y = GROUND_Y - piece.lift;
       const key = piece.world === 'night' ? 'shell-night' : 'shell-day';
@@ -961,6 +1060,298 @@ export class GameScene extends Phaser.Scene {
     haz.setData('kind', piece.kind);
     haz.setData('falling', false);
     this.props.push({ sprite: haz, world: piece.world, kind: piece.kind, baseY: y });
+  }
+
+  private spawnDrone(world: 'day' | 'night', anchorX: number): void {
+    const key = world === 'night' ? 'drone-night' : 'drone-day';
+    const haz = this.hazards.create(anchorX, DRONE_LOW_Y, key, 0) as Phaser.Physics.Arcade.Sprite;
+    haz.setImmovable(true);
+    haz.setDepth(8.6);
+    haz.setVisible(false);
+    const body = haz.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(false);
+    body.setSize(46, 22);
+    body.setOffset(17, 20);
+    body.enable = false;
+    haz.setData('world', world);
+    haz.setData('kind', 'drone');
+    haz.setData('baited', false);
+    haz.setData('falling', false);
+    const glow = this.add
+      .image(anchorX, DRONE_LOW_Y, 'glow')
+      .setDepth(8.2)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(false)
+      .setTint(world === 'night' ? 0x7ef0ff : 0xffd56a);
+    this.props.push({ sprite: haz, world, kind: 'drone', baseY: DRONE_LOW_Y });
+    this.drones.push({
+      sprite: haz,
+      glow,
+      world,
+      state: 'wait',
+      lane: 'low',
+      anchorX,
+      x: anchorX,
+      y: DRONE_LOW_Y,
+      timer: 0,
+      baited: false,
+      enterFromX: anchorX,
+      enterMs: 580,
+      trackMs: 1120,
+      lockMs: 540,
+      dashRel: 660,
+    });
+  }
+
+  private destroyDroneFx(sprite: Phaser.GameObjects.Sprite): void {
+    const index = this.drones.findIndex((drone) => drone.sprite === sprite);
+    if (index < 0) return;
+    const glow = this.drones[index].glow;
+    this.drones.splice(index, 1);
+    if (glow.scene) glow.destroy();
+  }
+
+  private dronePace(): { enter: number; track: number; lock: number; dash: number } {
+    const rush = Math.min(1, Math.max(0, tierFor(this.meters) - 1) / 3);
+    return {
+      enter: 580,
+      track: Math.round(1120 - rush * 280),
+      lock: Math.round(540 - rush * 70),
+      // Closing speed. A tier-1 lunge crosses the hover gap in ~0.34s, inside a short hop.
+      dash: Math.round(1280 + rush * 220),
+    };
+  }
+
+  private laneFor(feetY: number): DroneLane {
+    return feetY < GROUND_Y - 70 ? 'high' : 'low';
+  }
+
+  private senseLane(drone: Drone): DroneLane {
+    if (this.world === drone.world) return this.laneFor(this.player.y);
+    if (this.echoLife > 0 && this.echoWorld === drone.world) return this.laneFor(this.echo.y);
+    return drone.lane;
+  }
+
+  private baitDrones(abandoned: WorldId): void {
+    let held = false;
+    for (const drone of this.drones) {
+      if (drone.world !== abandoned) continue;
+      if (drone.state !== 'lock' && drone.state !== 'dash') continue;
+      drone.baited = true;
+      drone.sprite.setData('baited', true);
+      if (this.echoLife > 0) drone.lane = this.laneFor(this.echo.y);
+      held = true;
+    }
+    // A committed drone still has to cross the gap. Keep this echo up until it can.
+    if (held) this.echoLife = Math.max(this.echoLife, 1500);
+  }
+
+  private stepDrones(dt: number): void {
+    this.droneGfx.clear();
+    for (const drone of [...this.drones]) {
+      if (!drone.sprite.active || drone.sprite.getData('gone')) continue;
+      this.stepDrone(drone, dt);
+      if (!drone.sprite.active || drone.sprite.getData('gone') || drone.state === 'wait') continue;
+      this.dressDrone(drone);
+      this.paintDrone(drone);
+    }
+  }
+
+  private stepDrone(drone: Drone, dt: number): void {
+    if (drone.baited && this.echoLife > 0 && this.echoWorld === drone.world) {
+      drone.lane = this.laneFor(this.echo.y);
+    }
+
+    if (drone.state === 'wait') {
+      if (this.player.x < drone.anchorX - 320) return;
+      const pace = this.dronePace();
+      drone.enterMs = pace.enter;
+      drone.trackMs = pace.track;
+      drone.lockMs = pace.lock;
+      drone.dashRel = pace.dash;
+      drone.enterFromX = this.cameras.main.scrollX + VIEW_W + 90;
+      drone.x = drone.enterFromX;
+      drone.y = (DRONE_LOW_Y + DRONE_HIGH_Y) / 2;
+      drone.lane = this.senseLane(drone);
+      drone.timer = 0;
+      drone.state = 'enter';
+      drone.sprite.setVisible(true);
+      drone.glow.setVisible(true);
+      this.glideDrone(drone);
+      this.placeDrone(drone, false);
+      this.disarmDrone(drone);
+      return;
+    }
+
+    drone.timer += dt;
+
+    if (drone.state === 'enter' || drone.state === 'track') {
+      if (!drone.baited) drone.lane = this.senseLane(drone);
+      if (drone.state === 'enter') {
+        const t = Math.min(1, drone.timer / drone.enterMs);
+        const s = t * t * (3 - 2 * t);
+        drone.x = drone.enterFromX + (this.player.x + DRONE_LEAD - drone.enterFromX) * s;
+        if (drone.timer >= drone.enterMs) {
+          drone.state = 'track';
+          drone.timer = 0;
+        }
+      } else {
+        drone.x = this.player.x + DRONE_LEAD;
+        if (drone.timer >= drone.trackMs) this.commitLock(drone);
+      }
+      this.glideDrone(drone);
+      this.placeDrone(drone, true);
+      this.disarmDrone(drone);
+      return;
+    }
+
+    if (drone.state === 'lock' || drone.state === 'dash') {
+      drone.y = drone.lane === 'high' ? DRONE_HIGH_Y : DRONE_LOW_Y;
+    }
+
+    if (drone.state === 'lock') {
+      drone.x = this.player.x + DRONE_LEAD;
+      this.placeDrone(drone, false);
+      this.disarmDrone(drone);
+      if (drone.timer >= drone.lockMs) this.commitDash(drone);
+      return;
+    }
+
+    const prevX = drone.x;
+    drone.x += ((this.speed - drone.dashRel) * dt) / 1000;
+    this.placeDrone(drone, false);
+    this.disarmDrone(drone);
+    if (this.passedEcho(drone, prevX)) {
+      drone.y = drone.lane === 'high' ? DRONE_HIGH_Y : DRONE_LOW_Y;
+      drone.sprite.setPosition(this.echo.x, Math.min(drone.y, this.echo.y - 20));
+      this.breakHazard(drone.sprite, false, 'bait');
+      return;
+    }
+    const droneBody = drone.sprite.body as Phaser.Physics.Arcade.Body;
+    const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
+    const hitPlayer =
+      this.alive &&
+      this.world === drone.world &&
+      (bodiesOverlap(droneBody, playerBody) || sweptOverlap(prevX, drone.x, droneBody, playerBody));
+    if (hitPlayer) {
+      this.onPlayerHazard(this.player, drone.sprite);
+      if (!this.alive || !drone.sprite.active || drone.sprite.getData('gone')) return;
+    }
+    if (this.echoLife > 0 && this.echoWorld === drone.world) {
+      const echoBody = this.echo.body as Phaser.Physics.Arcade.Body;
+      if (echoBody.enable && bodiesOverlap(droneBody, echoBody)) {
+        this.onEchoHazard(this.echo, drone.sprite);
+        if (!drone.sprite.active || drone.sprite.getData('gone')) return;
+      }
+    }
+    if (drone.x < this.cameras.main.scrollX - 100) this.vanish(drone.sprite);
+  }
+
+  private commitLock(drone: Drone): void {
+    drone.state = 'lock';
+    drone.timer = 0;
+    if (!drone.baited) drone.lane = this.senseLane(drone);
+    audio.lockOn(drone.world);
+  }
+
+  private commitDash(drone: Drone): void {
+    drone.state = 'dash';
+    drone.timer = 0;
+    audio.droneDash();
+  }
+
+  private glideDrone(drone: Drone): void {
+    const goal = drone.lane === 'high' ? DRONE_HIGH_Y : DRONE_LOW_Y;
+    const k = REDUCE_MOTION ? 1 : drone.baited ? 0.34 : drone.state === 'lock' || drone.state === 'dash' ? 0.5 : 0.16;
+    drone.y += (goal - drone.y) * k;
+  }
+
+  private placeDrone(drone: Drone, bob: boolean): void {
+    const wave = bob && !REDUCE_MOTION ? Math.sin(this.time.now / 170 + drone.anchorX * 0.01) * 4 : 0;
+    drone.sprite.setPosition(drone.x, drone.y + wave);
+    drone.glow.setPosition(drone.sprite.x, drone.sprite.y);
+  }
+
+  private disarmDrone(drone: Drone): void {
+    const body = drone.sprite.body as Phaser.Physics.Arcade.Body;
+    body.enable = true;
+    body.updateFromGameObject();
+    body.setVelocity(0, 0);
+    body.enable = false;
+  }
+
+  private passedEcho(drone: Drone, prevX: number): boolean {
+    if (!drone.baited || this.echoLife <= 0 || this.echoWorld !== drone.world) return false;
+    if (this.laneFor(this.echo.y) !== drone.lane) return false;
+    return prevX >= this.echo.x - 18 && drone.x <= this.echo.x + 28;
+  }
+
+  private dressDrone(drone: Drone): void {
+    drone.sprite.setFrame(REDUCE_MOTION ? 1 : Math.floor(this.time.now / 90) % 4);
+    drone.sprite.setAngle(0);
+    const charge =
+      drone.state === 'lock'
+        ? 1
+        : drone.state === 'dash'
+          ? 0.85
+          : drone.state === 'track'
+            ? 0.45 + (drone.timer / Math.max(1, drone.trackMs)) * 0.45
+            : 0.35;
+    const pulse = REDUCE_MOTION ? 0.85 : 0.62 + Math.sin(this.time.now / (drone.state === 'lock' ? 55 : 150)) * 0.28;
+    drone.glow.setVisible(true);
+    if (drone.baited) drone.sprite.setAlpha(Math.max(drone.sprite.alpha, 0.92));
+    drone.glow.setAlpha(Math.min(1, drone.sprite.alpha * charge * pulse));
+    drone.glow.setScale(drone.state === 'lock' && !REDUCE_MOTION ? 1.05 + Math.sin(this.time.now / 50) * 0.18 : 0.9);
+  }
+
+  private paintDrone(drone: Drone): void {
+    const g = this.droneGfx;
+    const color = drone.baited ? 0xfff6c8 : drone.world === 'night' ? 0x7ef0ff : 0xffd56a;
+    const locked = drone.state === 'lock' || drone.state === 'dash';
+    const alpha = locked ? 0.95 : drone.state === 'track' ? 0.55 : 0.32;
+    const y = drone.lane === 'high' ? DRONE_HIGH_Y : DRONE_LOW_Y;
+    const x0 = drone.sprite.x - 18;
+    const targetX = drone.baited && this.echoLife > 0 ? this.echo.x + 20 : this.player.x + 42;
+    g.lineStyle(locked ? 3 : 2, color, alpha);
+    if (locked || REDUCE_MOTION) {
+      g.beginPath();
+      g.moveTo(x0, y);
+      g.lineTo(targetX, y);
+      g.strokePath();
+    } else {
+      const dir = targetX < x0 ? -1 : 1;
+      for (let x = x0; dir > 0 ? x < targetX : x > targetX; x += dir * 18) {
+        const tip = x + dir * 9;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(dir > 0 ? Math.min(tip, targetX) : Math.max(tip, targetX), y);
+        g.strokePath();
+      }
+    }
+    g.beginPath();
+    g.moveTo(targetX, y - 11);
+    g.lineTo(targetX, y + 11);
+    g.strokePath();
+
+    const radius = drone.state === 'dash' ? 20 : drone.state === 'lock' ? 24 : drone.state === 'track' ? 32 : 40;
+    const r = REDUCE_MOTION || drone.state !== 'lock' ? radius : radius + Math.sin(this.time.now / 70) * 2;
+    const bx = drone.sprite.x;
+    const by = drone.sprite.y;
+    const arm = 11;
+    g.lineStyle(3, color, Math.min(1, alpha + 0.15));
+    const corners: Array<[number, number, number, number]> = [
+      [bx - r, by - r, 1, 1],
+      [bx + r, by - r, -1, 1],
+      [bx - r, by + r, 1, -1],
+      [bx + r, by + r, -1, -1],
+    ];
+    for (const [cx, cy, sx, sy] of corners) {
+      g.beginPath();
+      g.moveTo(cx, cy + sy * arm);
+      g.lineTo(cx, cy);
+      g.lineTo(cx + sx * arm, cy);
+      g.strokePath();
+    }
   }
 
   private totalScore(): number {

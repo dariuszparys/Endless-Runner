@@ -292,6 +292,8 @@ export function generateArt(scene: Phaser.Scene): void {
   canvasTex(scene, 'shell-day', 48, 48, (ctx) => drawShell(ctx, false));
   canvasTex(scene, 'shell-night', 48, 48, (ctx) => drawShell(ctx, true));
   canvasTex(scene, 'laser', 48, 340, drawLaser);
+  sheet(scene, 'drone-day', 80, 56, 4, (ctx, frame) => drawDrone(ctx, frame, false));
+  sheet(scene, 'drone-night', 80, 56, 4, (ctx, frame) => drawDrone(ctx, frame, true));
   canvasTex(scene, 'soft', 24, 24, (ctx) => {
     const g = ctx.createRadialGradient(12, 12, 1, 12, 12, 12);
     g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -784,6 +786,146 @@ function drawLaser(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(0, 0, 48, 340);
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.fillRect(22, 0, 4, 340);
+}
+
+function drawDrone(ctx: CanvasRenderingContext2D, frame: number, night: boolean): void {
+  const cx = 40;
+  const cy = 26;
+  const spin = frame * (Math.PI / 2);
+  const outline = night ? '#061018' : '#3a220c';
+  const wing = night ? '#16345c' : '#e5922e';
+  const wingHi = night ? '#7ef0ff' : '#ffe7a4';
+  const hull = night ? '#1c3c78' : '#ffb03a';
+  const hullDeep = night ? '#0c1838' : '#c46a18';
+  const eye = night ? '#f4fdff' : '#fff8e4';
+  const pupil = night ? '#062838' : '#5a3010';
+  const rotor = night ? '#bff8ff' : '#fff3c0';
+
+  ctx.fillStyle = 'rgba(6,12,20,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(cx, 50, 22, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (night) {
+    // Swept-up chevrons. The tips sit high so the night drone reads as a sharp wedge, not a sun-bug.
+    ctx.fillStyle = wing;
+    ctx.beginPath();
+    ctx.moveTo(34, 24);
+    ctx.lineTo(8, 12);
+    ctx.lineTo(16, 30);
+    ctx.lineTo(30, 32);
+    ctx.closePath();
+    ctx.moveTo(46, 24);
+    ctx.lineTo(72, 12);
+    ctx.lineTo(64, 30);
+    ctx.lineTo(50, 32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = wingHi;
+    ctx.beginPath();
+    ctx.moveTo(32, 22);
+    ctx.lineTo(14, 14);
+    ctx.lineTo(18, 20);
+    ctx.closePath();
+    ctx.moveTo(48, 22);
+    ctx.lineTo(66, 14);
+    ctx.lineTo(62, 20);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = hullDeep;
+    ctx.beginPath();
+    ctx.moveTo(cx, 10);
+    ctx.lineTo(54, 26);
+    ctx.lineTo(cx, 42);
+    ctx.lineTo(26, 26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hull;
+    ctx.beginPath();
+    ctx.moveTo(cx, 14);
+    ctx.lineTo(50, 26);
+    ctx.lineTo(cx, 38);
+    ctx.lineTo(30, 26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  } else {
+    // Drooping round wings. Day is a wide sun-beetle; the silhouette stays low and soft.
+    ctx.fillStyle = wing;
+    ctx.beginPath();
+    ctx.ellipse(20, 32, 16, 8, -0.55, 0, Math.PI * 2);
+    ctx.ellipse(60, 32, 16, 8, 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = wingHi;
+    ctx.beginPath();
+    ctx.ellipse(18, 29, 8, 3.2, -0.55, 0, Math.PI * 2);
+    ctx.ellipse(62, 29, 8, 3.2, 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(20, 32, 16, 8, -0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(60, 32, 16, 8, 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const body = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, 14);
+    body.addColorStop(0, '#fff1c4');
+    body.addColorStop(0.45, hull);
+    body.addColorStop(1, hullDeep);
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = rotor;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, night ? 15 : 16, spin, spin + 1.15);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, night ? 15 : 16, spin + Math.PI, spin + Math.PI + 1.15);
+  ctx.stroke();
+
+  const blink = frame === 2 ? 1.6 : 2.6;
+  ctx.fillStyle = eye;
+  if (night) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 1, 5.5, blink, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pupil;
+    ctx.fillRect(cx - 3.2, cy - 0.4, 6.4, 2.2);
+    ctx.fillStyle = wingHi;
+    ctx.fillRect(cx - 4.5, cy + 6, 9, 2);
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1, blink + 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pupil;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Lens glint hops around the rotor so the hover reads as a loop, not a new pose.
+  ctx.fillStyle = rotor;
+  ctx.beginPath();
+  ctx.arc(cx + Math.cos(spin) * 15, cy + Math.sin(spin) * (night ? 12 : 10), 1.7, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function hash(text: string): number {

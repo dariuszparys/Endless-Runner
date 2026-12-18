@@ -135,6 +135,27 @@ class AudioBus {
     this.tone(523, 0.1, 'triangle', 0.045);
   }
 
+  /** Crisp two-note chirp when a Rift Drone freezes onto a lane. */
+  lockOn(world: 'day' | 'night'): void {
+    const root = world === 'day' ? 784 : 494;
+    this.tone(root, 0.055, 'square', 0.032);
+    this.tone(root * 1.5, 0.1, 'sine', 0.04);
+    this.burst(0.035, 0.028, 3400);
+  }
+
+  droneDash(): void {
+    this.tone(210, 0.11, 'sawtooth', 0.028, 74);
+    this.burst(0.09, 0.04, 820);
+  }
+
+  /** Glass pop when an echo baits a drone into shattering. */
+  baitPop(): void {
+    this.tone(1174, 0.06, 'square', 0.045, 220);
+    this.tone(1568, 0.11, 'triangle', 0.04);
+    this.tone(2093, 0.15, 'sine', 0.028);
+    this.burst(0.13, 0.065, 2800);
+  }
+
   death(): void {
     this.tone(380, 0.45, 'sawtooth', 0.05, 48);
     this.burst(0.32, 0.06, 360);
