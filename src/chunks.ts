@@ -1,6 +1,6 @@
 import type { WorldId } from './config';
 
-export type PieceKind = 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'shield';
+export type PieceKind = 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'shield' | 'drone';
 
 export interface FloorSeg {
   x: number;
@@ -326,6 +326,50 @@ export const CHUNKS: Chunk[] = [
       { kind: 'laser', x: 30, lift: 0, world: 'night' },
       { kind: 'bob', x: 35, lift: 120, world: 'both' },
       { kind: 'coin', x: 35, lift: 200, world: 'both' },
+    ],
+  },
+  {
+    id: 'sentry',
+    w: 60,
+    minTier: 1,
+    maxTier: 2,
+    hint: 'A RIFT DRONE locks your lane, then dashes. Jump low, slide high, or SHIFT to bait it.',
+    floors: [both(0, 60)],
+    pieces: [
+      { kind: 'coin', x: 4, lift: 78, world: 'both' },
+      { kind: 'coin', x: 5.6, lift: 118, world: 'both' },
+      { kind: 'drone', x: 12, lift: 0, world: 'day' },
+      { kind: 'coin', x: 50, lift: 86, world: 'both' },
+      { kind: 'coin', x: 52, lift: 126, world: 'both' },
+      { kind: 'coin', x: 54, lift: 86, world: 'both' },
+    ],
+  },
+  {
+    id: 'sentry-night',
+    w: 58,
+    minTier: 1,
+    maxTier: 3,
+    floors: [both(0, 58)],
+    pieces: [
+      { kind: 'coin', x: 4, lift: 96, world: 'night' },
+      { kind: 'drone', x: 12, lift: 0, world: 'night' },
+      { kind: 'coin', x: 48, lift: 80, world: 'both' },
+      { kind: 'coin', x: 50.2, lift: 120, world: 'both' },
+      { kind: 'coin', x: 52.4, lift: 80, world: 'both' },
+    ],
+  },
+  {
+    id: 'sentry-shell',
+    w: 64,
+    minTier: 2,
+    maxTier: 4,
+    floors: [both(0, 64)],
+    pieces: [
+      { kind: 'shield', x: 5, lift: 108, world: 'night' },
+      { kind: 'coin', x: 7, lift: 70, world: 'night' },
+      { kind: 'drone', x: 16, lift: 0, world: 'day' },
+      { kind: 'coin', x: 54, lift: 90, world: 'both' },
+      { kind: 'coin', x: 56.4, lift: 130, world: 'both' },
     ],
   },
 ];

@@ -14,7 +14,9 @@ Finishing practice is remembered in this browser, in the same `echo-run-save-v1`
 
 **Phase** swaps day and night. The world you leave behind turns ghostly: its floors, mines, and coins stop being real. For a brief moment after the swap you can slip through a hazard in the world you just entered and shatter it. The ghost you leave behind keeps running in the old world, grabbing that world’s coins and breaking its hazards, then fades.
 
-The course is a chain of chunks. The first few teach jump, slide, phase, and the shell. After that the chunks are picked from a pool that gets meaner as the meters climb: gaps, staircases, gates that alternate worlds, bombs that drop, and a violet storm. Four biomes scroll by. Mint Hills, Honey Orchard, Tideglass, Violet Storm.
+The course is a chain of chunks. The first few teach jump, slide, phase, and the shell. After that the chunks are picked from a pool that gets meaner as the meters climb: gaps, staircases, gates that alternate worlds, bombs that drop, Rift Drones, and a violet storm. Four biomes scroll by. Mint Hills, Honey Orchard, Tideglass, Violet Storm.
+
+A **Rift Drone** is a hovering sentry that belongs to one world, gold in the day and a sharp cyan wedge at night. It never appears in practice, and a scored run does not meet one before 220 m. It sweeps in from the right, tracks your lane, and locks on — a reticle, a lane line, and a short chirp — before it dashes. Jump a low dash or slide a high one. Phase while it is locked or already dashing and the echo you leave behind baits it: the drone shatters, a BAIT callout pops, and the break feeds your combo. An active shell smashes it the same way a shell smashes any other hazard.
 
 A **shell** is a rare ring that exists in only one world, so you have to phase (and usually jump) to take it. It lasts a little over two seconds. While it is up, touching a hazard shatters that hazard and feeds your combo instead of ending the run. Pits still kill you, and the ring pops on its own. The last moment flickers and ticks. Grabbing another shell only refreshes the timer. Most of the course has no shell at all, so the difficulty still bites once it pops.
 

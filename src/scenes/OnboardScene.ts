@@ -164,10 +164,8 @@ export class OnboardScene extends Phaser.Scene {
     audio.setRunBpm(this.speed);
 
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.preStep, this);
-    this.events.on(Phaser.Scenes.Events.PRE_RENDER, this.pinHud, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.preStep, this);
-      this.events.off(Phaser.Scenes.Events.PRE_RENDER, this.pinHud, this);
       if (this.physics.world?.isPaused) this.physics.world.resume();
     });
 
@@ -674,7 +672,7 @@ export class OnboardScene extends Phaser.Scene {
   }
 
   private buildHud(): void {
-    this.hud = this.add.container(0, 0).setDepth(30);
+    this.hud = this.add.container(0, 0).setDepth(30).setScrollFactor(0);
     this.worldText = this.add.text(24, 18, 'DAY', textStyle(16, '#ffe08a', true));
     this.leaveText = this.add.text(VIEW_W - 24, 16, 'LEAVE', textStyle(16, '#fff8ee', true)).setOrigin(1, 0);
     this.leaveText.setInteractive({ useHandCursor: true });
@@ -805,10 +803,6 @@ export class OnboardScene extends Phaser.Scene {
       onComplete: () => rect.destroy(),
     });
   }
-
-  private pinHud = (): void => {
-    this.hud.setPosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
-  };
 
   private goRun(): void {
     if (this.leaving) return;
