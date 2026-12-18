@@ -272,10 +272,8 @@ export class GameScene extends Phaser.Scene {
     audio.setRunBpm(this.speed);
 
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.preStep, this);
-    this.events.on(Phaser.Scenes.Events.PRE_RENDER, this.pinHud, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.preStep, this);
-      this.events.off(Phaser.Scenes.Events.PRE_RENDER, this.pinHud, this);
       if (this.physics.world?.isPaused) this.physics.world.resume();
       this.tweens.timeScale = 1;
       this.anims.globalTimeScale = 1;
@@ -1413,7 +1411,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildHud(): void {
-    this.hud = this.add.container(0, 0).setDepth(30);
+    this.hud = this.add.container(0, 0).setDepth(30).setScrollFactor(0);
     this.scoreText = this.add.text(24, 16, '0', textStyle(30, '#fff8ee', true));
     this.metaText = this.add.text(24, 56, '', textStyle(14, '#e7fff6'));
     this.bestText = this.add.text(VIEW_W - 24, 18, '', textStyle(15, '#ffe08a', true)).setOrigin(1, 0);
@@ -1579,11 +1577,6 @@ export class GameScene extends Phaser.Scene {
     if (target === 'Title') audio.setMood('title');
     this.scene.start(target);
   }
-
-  private pinHud = (): void => {
-    this.hud.setPosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
-    this.speedLines.setPosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
-  };
 
   private popup(x: number, y: number, msg: string, color: string): void {
     const text = this.add.text(x, y, msg, textStyle(16, color, true)).setOrigin(0.5).setDepth(18);
