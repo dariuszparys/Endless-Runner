@@ -90,6 +90,14 @@ class AudioBus {
     this.tone(300, 0.09, 'square', 0.045, 680);
   }
 
+  /** Rising synth chime and whoosh when a Phase Launch Pad vaults the runner. */
+  launch(): void {
+    this.tone(392, 0.07, 'square', 0.038, 784);
+    this.tone(587, 0.12, 'triangle', 0.042, 1174);
+    this.tone(880, 0.16, 'sine', 0.03, 1568);
+    this.burst(0.14, 0.042, 2400);
+  }
+
   land(): void {
     this.burst(0.05, 0.04, 280);
   }

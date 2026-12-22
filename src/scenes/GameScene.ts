@@ -17,6 +17,10 @@ import {
   GROUND_Y,
   JUMP_CUT,
   JUMP_V,
+  LAUNCH_BONUS,
+  LAUNCH_BOUNCE_V,
+  LAUNCH_LOCK_MS,
+  LAUNCH_V,
   MAX_COMBO,
   MAX_SPEED,
   runSpeed,
@@ -42,7 +46,7 @@ import { commitRun, loadSave } from '../save';
 interface Prop {
   sprite: Phaser.GameObjects.Sprite;
   world: WorldId;
-  kind: 'floor' | 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'deco' | 'shield' | 'drone';
+  kind: 'floor' | 'coin' | 'mine' | 'saw' | 'laser' | 'bob' | 'drop' | 'deco' | 'shield' | 'drone' | 'pad';
   baseY: number;
 }
 
@@ -111,6 +115,7 @@ export class GameScene extends Phaser.Scene {
   private coinGroup!: Phaser.Physics.Arcade.Group;
   private shells!: Phaser.Physics.Arcade.Group;
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private launchFx!: Phaser.GameObjects.Particles.ParticleEmitter;
   private ribbon!: Phaser.GameObjects.Graphics;
   private hud!: Phaser.GameObjects.Container;
   private scoreText!: Phaser.GameObjects.Text;
@@ -149,6 +154,7 @@ export class GameScene extends Phaser.Scene {
   private coinPoints = 0;
   private echoPoints = 0;
   private shellPoints = 0;
+  private launchPoints = 0;
   private shieldLeft = 0;
   private shieldTick = 0;
   private best = 0;
@@ -161,6 +167,7 @@ export class GameScene extends Phaser.Scene {
   private lastChunk = '';
   private sinceRelief = 0;
   private introducedDrone = false;
+  private introducedSky = false;
   private drones: Drone[] = [];
   private droneGfx!: Phaser.GameObjects.Graphics;
   private coyote = COYOTE_MS;
@@ -174,6 +181,7 @@ export class GameScene extends Phaser.Scene {
   private slideWasHeld = false;
   private phaseCd = 0;
   private slipLeft = 0;
+  private launchLock = 0;
   private echoLife = 0;
   private echoWorld: WorldId = 'day';
   private landTimer = 0;
@@ -247,6 +255,16 @@ export class GameScene extends Phaser.Scene {
       emitting: false,
     });
     this.dust.setDepth(13);
+    this.launchFx = this.add.particles(0, 0, 'soft', {
+      speed: { min: 90, max: 260 },
+      angle: { min: 248, max: 292 },
+      scale: { start: 0.7, end: 0 },
+      lifespan: 460,
+      gravityY: -180,
+      tint: [0xffffff, 0xffe08a, 0x9af6ff, 0xfff6d0],
+      emitting: false,
+    });
+    this.launchFx.setDepth(13.2);
 
     this.physics.add.collider(this.player, this.floors, undefined, this.canStand, this);
     this.physics.add.collider(this.echo, this.floors, undefined, this.canStand, this);
@@ -302,6 +320,7 @@ export class GameScene extends Phaser.Scene {
     this.coinPoints = 0;
     this.echoPoints = 0;
     this.shellPoints = 0;
+    this.launchPoints = 0;
     this.shieldLeft = 0;
     this.shieldTick = 0;
     this.shieldTick = 0;
@@ -315,6 +334,7 @@ export class GameScene extends Phaser.Scene {
     this.lastChunk = '';
     this.sinceRelief = 0;
     this.introducedDrone = false;
+    this.introducedSky = false;
     this.drones = [];
     this.coyote = COYOTE_MS;
     this.jumpBuffer = 0;
@@ -327,6 +347,7 @@ export class GameScene extends Phaser.Scene {
     this.slideWasHeld = false;
     this.phaseCd = 0;
     this.slipLeft = 0;
+    this.launchLock = 0;
     this.echoLife = 0;
     this.landTimer = 0;
     this.squashX = 1;
@@ -408,7 +429,8 @@ export class GameScene extends Phaser.Scene {
       this.coyote -= dt;
     }
 
-    if (!input.jumpHeld && this.jumpWasHeld && body.velocity.y < -220) {
+    if (this.launchLock > 0) this.launchLock -= dt;
+    if (!input.jumpHeld && this.jumpWasHeld && body.velocity.y < -220 && this.launchLock <= 0) {
       body.setVelocityY(body.velocity.y * JUMP_CUT);
     }
     this.jumpWasHeld = input.jumpHeld;
@@ -533,6 +555,7 @@ export class GameScene extends Phaser.Scene {
     this.animatePlayer(body, grounded);
     this.stepEcho(dt);
     this.stepProps();
+    this.stepPads(dt);
     this.stepDrones(dt);
     this.pushTrail();
     this.drawTrail();
@@ -642,6 +665,9 @@ export class GameScene extends Phaser.Scene {
         prop.sprite.y = y;
         (prop.sprite.body as Phaser.Physics.Arcade.Body).reset(prop.sprite.x, y);
         this.pullShell(prop);
+      } else if (prop.kind === 'pad' && !REDUCE_MOTION) {
+        const pulse = 1 + Math.sin(time / 180 + prop.sprite.x * 0.02) * 0.04;
+        if (!prop.sprite.getData('firing')) prop.sprite.setScale(pulse, 1);
       }
     }
   }
@@ -931,6 +957,7 @@ export class GameScene extends Phaser.Scene {
     this.props = this.props.filter((prop) => {
       if (prop.sprite.getData('gone')) return true;
       if (prop.sprite.x < left) {
+        this.tweens.killTweensOf(prop.sprite);
         this.destroyDroneFx(prop.sprite);
         prop.sprite.destroy();
         return false;
@@ -955,6 +982,11 @@ export class GameScene extends Phaser.Scene {
       if (tier >= 1 && !this.introducedDrone && this.sinceRelief < 3) {
         chunk = chunkById('sentry');
         this.introducedDrone = true;
+        this.sinceRelief += 1;
+      } else if (tier >= 1 && this.introducedDrone && !this.introducedSky && this.sinceRelief < 3) {
+        // Teach the sky route once, on a day pad, after the first drone.
+        chunk = chunkById('skysplit');
+        this.introducedSky = true;
         this.sinceRelief += 1;
       } else {
         chunk = pickChunk(tier, this.lastChunk, this.sinceRelief);
@@ -1002,6 +1034,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnPiece(piece: Piece, x: number): void {
+    if (piece.kind === 'pad') {
+      const y = GROUND_Y - piece.lift;
+      const key = piece.world === 'night' ? 'pad-night' : piece.world === 'day' ? 'pad-day' : 'pad-both';
+      const pad = this.add.sprite(x, y, key).setOrigin(0.5, 1).setDepth(7.4);
+      pad.setData('world', piece.world);
+      pad.setData('kind', 'pad');
+      pad.setData('lift', piece.lift);
+      pad.setData('cool', 0);
+      pad.setData('firing', false);
+      this.props.push({ sprite: pad, world: piece.world, kind: 'pad', baseY: y });
+      return;
+    }
+
     if (piece.kind === 'drone') {
       // Tier 0 and the opening chunks never roll a drone. This is a second gate.
       if (tierFor(this.meters) < 1) return;
@@ -1352,8 +1397,96 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private stepPads(dt: number): void {
+    for (const prop of this.props) {
+      if (prop.kind !== 'pad' || !prop.sprite.active) continue;
+      const cool = (prop.sprite.getData('cool') as number) || 0;
+      if (cool > 0) prop.sprite.setData('cool', Math.max(0, cool - dt));
+    }
+    const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
+    const playerGrounded = playerBody.blocked.down || playerBody.touching.down;
+    if (playerGrounded) this.tryPadLaunch(this.player, this.world, true);
+    if (this.echoLife > 0) {
+      const echoBody = this.echo.body as Phaser.Physics.Arcade.Body;
+      if (echoBody.enable && (echoBody.blocked.down || echoBody.touching.down)) {
+        this.tryPadLaunch(this.echo, this.echoWorld, false);
+      }
+    }
+  }
+
+  private tryPadLaunch(
+    sprite: Phaser.Physics.Arcade.Sprite,
+    owner: WorldId,
+    byPlayer: boolean,
+  ): void {
+    for (const prop of this.props) {
+      if (prop.kind !== 'pad' || !prop.sprite.active) continue;
+      if (((prop.sprite.getData('cool') as number) || 0) > 0) continue;
+      if (prop.world !== 'both' && prop.world !== owner) continue;
+      if (Math.abs(sprite.x - prop.sprite.x) > 30) continue;
+      if (Math.abs(sprite.y - prop.sprite.y) > 16) continue;
+      this.firePad(prop, sprite, byPlayer);
+      return;
+    }
+  }
+
+  private firePad(prop: Prop, sprite: Phaser.Physics.Arcade.Sprite, byPlayer: boolean): void {
+    const body = sprite.body as Phaser.Physics.Arcade.Body;
+    const lift = (prop.sprite.getData('lift') as number) || 0;
+    const impulse = lift > 40 ? LAUNCH_BOUNCE_V : LAUNCH_V;
+    prop.sprite.setData('cool', 560);
+    body.setVelocityY(impulse);
+    this.burstPad(prop);
+    if (!byPlayer) return;
+
+    this.onGround = false;
+    this.coyote = 0;
+    this.jumpBuffer = 0;
+    this.launchLock = LAUNCH_LOCK_MS;
+    this.wasGrounded = false;
+    if (this.sliding) {
+      this.sliding = false;
+      this.slideLock = 0;
+      this.player.setSize(26, 46);
+      this.player.setOffset(19, 18);
+    }
+    this.squashX = 0.82;
+    this.squashY = 1.22;
+    audio.launch();
+    this.launchFx.explode(REDUCE_MOTION ? 6 : 18, this.player.x, this.player.y - 4);
+    this.dust.explode(REDUCE_MOTION ? 4 : 10, this.player.x, this.player.y);
+    if (!REDUCE_MOTION) this.shake(70, 0.0038);
+
+    if (prop.world === 'both') return;
+    const mult = this.combo;
+    this.raiseCombo();
+    const pts = LAUNCH_BONUS * mult;
+    this.launchPoints += pts;
+    this.popup(this.player.x, this.player.y - 52, `LAUNCH +${pts} ×${mult}`, '#fff1a8');
+  }
+
+  private burstPad(prop: Prop): void {
+    const pad = prop.sprite;
+    pad.setData('firing', true);
+    if (REDUCE_MOTION) {
+      pad.setScale(1, 1);
+      pad.setData('firing', false);
+      return;
+    }
+    this.tweens.killTweensOf(pad);
+    pad.setScale(1.22, 0.52);
+    this.tweens.add({
+      targets: pad,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 180,
+      ease: 'Back.easeOut',
+      onComplete: () => pad.setData('firing', false),
+    });
+  }
+
   private totalScore(): number {
-    return Math.floor(this.meters) * 10 + this.coinPoints + this.echoPoints + this.shellPoints;
+    return Math.floor(this.meters) * 10 + this.coinPoints + this.echoPoints + this.shellPoints + this.launchPoints;
   }
 
   private kill(): void {
@@ -1404,6 +1537,7 @@ export class GameScene extends Phaser.Scene {
       coinPoints: this.coinPoints,
       echoPoints: this.echoPoints,
       shellPoints: this.shellPoints,
+      launchPoints: this.launchPoints,
       rank: saved.rank,
       isNewBest: saved.isNewBest,
       runId: saved.runId,

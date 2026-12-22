@@ -24,6 +24,12 @@ export function chunkPace(meters: number): number {
 }
 export const GRAVITY = 3000;
 export const JUMP_V = -910;
+/** Ground pads vault onto sky platforms around lift 150–230. Apex stays inside VIEW_H. */
+export const LAUNCH_V = -1240;
+/** Raised pads hop to the next sky shelf without clipping the top of the view. */
+export const LAUNCH_BOUNCE_V = -760;
+export const LAUNCH_LOCK_MS = 340;
+export const LAUNCH_BONUS = 150;
 export const JUMP_CUT = 0.5;
 export const COYOTE_MS = 120;
 export const BUFFER_MS = 140;
@@ -62,6 +68,7 @@ export interface RunResult {
   coinPoints: number;
   echoPoints: number;
   shellPoints: number;
+  launchPoints: number;
   rank: number;
   isNewBest: boolean;
   runId: string;

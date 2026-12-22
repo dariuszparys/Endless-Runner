@@ -292,6 +292,9 @@ export function generateArt(scene: Phaser.Scene): void {
   canvasTex(scene, 'shell-day', 48, 48, (ctx) => drawShell(ctx, false));
   canvasTex(scene, 'shell-night', 48, 48, (ctx) => drawShell(ctx, true));
   canvasTex(scene, 'laser', 48, 340, drawLaser);
+  canvasTex(scene, 'pad-day', 64, 28, (ctx) => drawPad(ctx, 'day'));
+  canvasTex(scene, 'pad-night', 64, 28, (ctx) => drawPad(ctx, 'night'));
+  canvasTex(scene, 'pad-both', 64, 28, (ctx) => drawPad(ctx, 'both'));
   sheet(scene, 'drone-day', 80, 56, 4, (ctx, frame) => drawDrone(ctx, frame, false));
   sheet(scene, 'drone-night', 80, 56, 4, (ctx, frame) => drawDrone(ctx, frame, true));
   canvasTex(scene, 'soft', 24, 24, (ctx) => {
@@ -773,6 +776,59 @@ function drawSaw(ctx: CanvasRenderingContext2D): void {
   ctx.beginPath();
   ctx.arc(22, 22, 5, 0, Math.PI * 2);
   ctx.stroke();
+}
+
+function drawPad(ctx: CanvasRenderingContext2D, world: 'day' | 'night' | 'both'): void {
+  const rim = world === 'night' ? '#d8fbff' : world === 'day' ? '#fff1c4' : '#f4f7fb';
+  const mid = world === 'night' ? '#3ec8e0' : world === 'day' ? '#ffb03a' : '#c5d0dc';
+  const deep = world === 'night' ? '#163a68' : world === 'day' ? '#a85a12' : '#5a6878';
+  const glow = world === 'night' ? 'rgba(122,240,255,0.55)' : world === 'day' ? 'rgba(255,208,90,0.55)' : 'rgba(255,255,255,0.5)';
+  const ink = world === 'night' ? '#061828' : world === 'day' ? '#3a220c' : '#1a2430';
+
+  ctx.fillStyle = 'rgba(6,12,20,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(32, 24, 26, 3.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.ellipse(32, 18, 28, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = deep;
+  ctx.beginPath();
+  ctx.ellipse(32, 17, 26, 8.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = mid;
+  ctx.beginPath();
+  ctx.ellipse(32, 15.5, 22, 6.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(32, 15.5, 22, 6.4, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(32, 17, 26, 8.2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = rim;
+  ctx.beginPath();
+  ctx.moveTo(32, 6);
+  ctx.lineTo(39, 14);
+  ctx.lineTo(35, 14);
+  ctx.lineTo(35, 18);
+  ctx.lineTo(29, 18);
+  ctx.lineTo(29, 14);
+  ctx.lineTo(25, 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath();
+  ctx.ellipse(24, 13, 4.2, 1.6, -0.4, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawLaser(ctx: CanvasRenderingContext2D): void {
