@@ -16,6 +16,8 @@ export interface FrameInput {
   backPressed: boolean;
   /** -1 left, 1 right, 0 none. Edge-triggered. Does not move the runner. */
   nav: -1 | 0 | 1;
+  /** -1 up, 1 down, 0 none. Edge-triggered. Title menus only; play still uses jump/slide. */
+  navY: -1 | 0 | 1;
   device: InputDevice;
 }
 
@@ -29,6 +31,8 @@ const prev = {
   back: false,
   left: false,
   right: false,
+  up: false,
+  down: false,
 };
 
 let device: InputDevice = COARSE ? 'touch' : 'keyboard';
@@ -43,6 +47,8 @@ interface KeySet {
   back: Phaser.Input.Keyboard.Key[];
   left: Phaser.Input.Keyboard.Key[];
   right: Phaser.Input.Keyboard.Key[];
+  up: Phaser.Input.Keyboard.Key[];
+  down: Phaser.Input.Keyboard.Key[];
 }
 
 // Keys belong to a scene's keyboard plugin and are destroyed when that scene
@@ -60,7 +66,7 @@ function bindKeys(scene: Phaser.Scene): KeySet | null {
   const existing = keySets.get(scene);
   // Shutdown destroys the plugin's keys but can leave the old objects looking enabled.
   const live = !!existing && kb.keys[existing.jump[0]?.keyCode ?? -1] === existing.jump[0];
-  if (existing && live && existing.left[0]) return existing;
+  if (existing && live && existing.left[0] && existing.up[0]) return existing;
   const K = Phaser.Input.Keyboard.KeyCodes;
   const add = (...codes: number[]) => codes.map((code) => kb.addKey(code));
   const created: KeySet = {
@@ -73,6 +79,8 @@ function bindKeys(scene: Phaser.Scene): KeySet | null {
     back: add(K.ESC, K.BACKSPACE),
     left: add(K.LEFT, K.A),
     right: add(K.RIGHT, K.D),
+    up: add(K.UP, K.W),
+    down: add(K.DOWN, K.S),
   };
   kb.addCapture([
     K.SPACE,
@@ -122,7 +130,9 @@ function watchDevice(
       anyDown(keys.confirm) ||
       anyDown(keys.mute) ||
       anyDown(keys.left) ||
-      anyDown(keys.right));
+      anyDown(keys.right) ||
+      anyDown(keys.up) ||
+      anyDown(keys.down));
   if (keyDown) device = 'keyboard';
 }
 
@@ -193,9 +203,14 @@ export function readInput(scene: Phaser.Scene): FrameInput {
   const backHeld = (!!keys && anyDown(keys.back)) || padDown(pad, 1) || padDown(pad, 8);
   const leftHeld = (!!keys && anyDown(keys.left)) || padDown(pad, 14) || stickX < -0.55;
   const rightHeld = (!!keys && anyDown(keys.right)) || padDown(pad, 15) || stickX > 0.55;
+  const upHeld = (!!keys && anyDown(keys.up)) || padDown(pad, 12) || stickY < -0.55;
+  const downHeld = (!!keys && anyDown(keys.down)) || padDown(pad, 13) || stickY > 0.55;
   let nav: -1 | 0 | 1 = 0;
   if (leftHeld && !prev.left) nav = -1;
   else if (rightHeld && !prev.right) nav = 1;
+  let navY: -1 | 0 | 1 = 0;
+  if (upHeld && !prev.up) navY = -1;
+  else if (downHeld && !prev.down) navY = 1;
 
   const frame: FrameInput = {
     jumpHeld,
@@ -208,6 +223,7 @@ export function readInput(scene: Phaser.Scene): FrameInput {
     mutePressed: muteHeld && !prev.mute,
     backPressed: backHeld && !prev.back,
     nav,
+    navY,
     device,
   };
   prev.jump = jumpHeld;
@@ -219,5 +235,7 @@ export function readInput(scene: Phaser.Scene): FrameInput {
   prev.back = backHeld;
   prev.left = leftHeld;
   prev.right = rightHeld;
+  prev.up = upHeld;
+  prev.down = downHeld;
   return frame;
 }

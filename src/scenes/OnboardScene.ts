@@ -5,6 +5,8 @@ import {
   BUFFER_MS,
   COARSE,
   COYOTE_MS,
+  DIVE_GRAVITY,
+  DIVE_V,
   GROUND_Y,
   JUMP_CUT,
   JUMP_V,
@@ -70,6 +72,7 @@ export class OnboardScene extends Phaser.Scene {
   private phaseCd = 0;
   private slideLock = 0;
   private slideWasHeld = false;
+  private diving = false;
   private jumpWasHeld = false;
   private prevVy = 0;
   private landTimer = 0;
@@ -210,6 +213,7 @@ export class OnboardScene extends Phaser.Scene {
     this.phaseCd = 0;
     this.slideLock = 0;
     this.slideWasHeld = false;
+    this.diving = false;
     this.jumpWasHeld = false;
     this.prevVy = 0;
     this.landTimer = 0;
@@ -313,7 +317,22 @@ export class OnboardScene extends Phaser.Scene {
         this.player.setOffset(19, 18);
       }
     }
-    body.setGravityY(!this.onGround && input.slideHeld && body.velocity.y > 40 ? 2400 : 0);
+    if (!this.onGround && !this.diving) {
+      const fallingHold = input.slideHeld && body.velocity.y > 40;
+      if (slidePressed || fallingHold) {
+        this.diving = true;
+        this.coyote = 0;
+        if (body.velocity.y < DIVE_V) body.setVelocityY(DIVE_V);
+        audio.dive();
+        this.dust.explode(8, this.player.x, this.player.y - 16);
+      }
+    }
+    if (this.diving) {
+      if (body.velocity.y < DIVE_V) body.setVelocityY(DIVE_V);
+      body.setGravityY(DIVE_GRAVITY);
+    } else {
+      body.setGravityY(!this.onGround && input.slideHeld && body.velocity.y > 40 ? 2400 : 0);
+    }
 
     if (this.phaseCd > 0) this.phaseCd -= dt;
     if (input.phasePressed && this.phaseCd <= 0) this.phase();
@@ -348,12 +367,19 @@ export class OnboardScene extends Phaser.Scene {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const rising = body.velocity.y < -30;
     const grounded = (body.blocked.down || body.touching.down) && !rising;
-    if (grounded && !this.wasGrounded && this.prevVy > 520) {
+    if (grounded && !this.wasGrounded && this.diving) {
+      this.landTimer = 150;
+      this.dust.explode(14, this.player.x, this.player.y);
+      audio.slam();
+    } else if (grounded && !this.wasGrounded && this.prevVy > 520) {
       this.landTimer = 120;
       this.dust.explode(8, this.player.x, this.player.y);
       audio.land();
     }
-    if (grounded) this.coyote = COYOTE_MS;
+    if (grounded) {
+      this.coyote = COYOTE_MS;
+      this.diving = false;
+    }
     this.onGround = grounded;
     this.wasGrounded = grounded;
     this.prevVy = body.velocity.y;
@@ -362,6 +388,7 @@ export class OnboardScene extends Phaser.Scene {
       this.player.setY(GROUND_Y);
       body.setVelocityY(0);
       this.onGround = true;
+      this.diving = false;
     }
 
     this.animate(body, grounded);
