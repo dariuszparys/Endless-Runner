@@ -102,6 +102,29 @@ class AudioBus {
     this.burst(0.05, 0.04, 280);
   }
 
+  /** Crisp downward whoosh when a Dive-Slam starts. */
+  dive(): void {
+    this.tone(420, 0.11, 'sawtooth', 0.034, 90);
+    this.tone(180, 0.09, 'square', 0.028, 70);
+    this.burst(0.1, 0.048, 1600);
+  }
+
+  /** Punchy thud when a Dive-Slam hits solid ground. */
+  slam(): void {
+    this.tone(92, 0.12, 'square', 0.062, 42);
+    this.tone(148, 0.08, 'sawtooth', 0.04, 58);
+    this.burst(0.09, 0.07, 420);
+  }
+
+  /** Extra burst when a Dive-Slam turns a pad into a Super Launch. */
+  superLaunch(): void {
+    this.tone(330, 0.06, 'square', 0.042, 880);
+    this.tone(523, 0.1, 'triangle', 0.046, 1318);
+    this.tone(784, 0.14, 'sine', 0.036, 1760);
+    this.tone(1174, 0.18, 'sine', 0.028, 2093);
+    this.burst(0.16, 0.055, 2800);
+  }
+
   slide(): void {
     this.burst(0.08, 0.035, 500);
   }

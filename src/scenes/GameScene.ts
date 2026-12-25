@@ -11,6 +11,8 @@ import {
   COYOTE_MS,
   comboName,
   DEBUG,
+  DIVE_GRAVITY,
+  DIVE_V,
   PROBE,
   ECHO_LIFE_MS,
   formatNum,
@@ -22,6 +24,13 @@ import {
   LAUNCH_LOCK_MS,
   LAUNCH_V,
   MAX_COMBO,
+  SLAM_BONUS,
+  SLAM_LAND_MS,
+  SLAM_RADIUS,
+  SUPER_LAUNCH_BONUS,
+  SUPER_LAUNCH_BOUNCE_V,
+  SUPER_LAUNCH_LOCK_MS,
+  SUPER_LAUNCH_V,
   MAX_SPEED,
   runSpeed,
   START_SPEED,
@@ -117,6 +126,7 @@ export class GameScene extends Phaser.Scene {
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   private launchFx!: Phaser.GameObjects.Particles.ParticleEmitter;
   private ribbon!: Phaser.GameObjects.Graphics;
+  private diveGfx!: Phaser.GameObjects.Graphics;
   private hud!: Phaser.GameObjects.Container;
   private scoreText!: Phaser.GameObjects.Text;
   private metaText!: Phaser.GameObjects.Text;
@@ -155,6 +165,7 @@ export class GameScene extends Phaser.Scene {
   private echoPoints = 0;
   private shellPoints = 0;
   private launchPoints = 0;
+  private slamPoints = 0;
   private shieldLeft = 0;
   private shieldTick = 0;
   private best = 0;
@@ -179,6 +190,9 @@ export class GameScene extends Phaser.Scene {
   private slideLock = 0;
   private sliding = false;
   private slideWasHeld = false;
+  private diving = false;
+  private slamLanded = false;
+  private slamLandTimer = 0;
   private phaseCd = 0;
   private slipLeft = 0;
   private launchLock = 0;
@@ -198,8 +212,13 @@ export class GameScene extends Phaser.Scene {
   private touchPhaseQueued = false;
   private touchJumpPrev = false;
   private mouseWasDown = false;
+  private swipeId = -1;
+  private swipeX = 0;
+  private swipeY = 0;
+  private swipeSlide = false;
   private ended = false;
   lastInput: FrameInput | null = null;
+  divingNow = false;
 
   constructor() {
     super('Game');
@@ -244,6 +263,7 @@ export class GameScene extends Phaser.Scene {
     echoBody.setAllowGravity(true);
 
     this.ribbon = this.add.graphics().setDepth(9);
+    this.diveGfx = this.add.graphics().setDepth(12.6);
     this.droneGfx = this.add.graphics().setDepth(15);
     this.dust = this.add.particles(0, 0, 'soft', {
       speed: { min: 20, max: 110 },
@@ -321,6 +341,7 @@ export class GameScene extends Phaser.Scene {
     this.echoPoints = 0;
     this.shellPoints = 0;
     this.launchPoints = 0;
+    this.slamPoints = 0;
     this.shieldLeft = 0;
     this.shieldTick = 0;
     this.shieldTick = 0;
@@ -345,6 +366,10 @@ export class GameScene extends Phaser.Scene {
     this.slideLock = 0;
     this.sliding = false;
     this.slideWasHeld = false;
+    this.diving = false;
+    this.divingNow = false;
+    this.slamLanded = false;
+    this.slamLandTimer = 0;
     this.phaseCd = 0;
     this.slipLeft = 0;
     this.launchLock = 0;
@@ -363,6 +388,8 @@ export class GameScene extends Phaser.Scene {
     this.touchPhaseQueued = false;
     this.touchJumpPrev = false;
     this.mouseWasDown = false;
+    this.swipeId = -1;
+    this.swipeSlide = false;
     this.props = [];
     this.trash = [];
     this.spawned = [];
@@ -402,7 +429,7 @@ export class GameScene extends Phaser.Scene {
       ...input,
       jumpHeld,
       jumpPressed,
-      slideHeld: input.slideHeld || this.touchSlide,
+      slideHeld: input.slideHeld || this.touchSlide || this.swipeSlide,
       phasePressed,
     };
   }
@@ -452,7 +479,18 @@ export class GameScene extends Phaser.Scene {
         this.player.setOffset(19, 18);
       }
     }
-    body.setGravityY(!this.onGround && input.slideHeld && body.velocity.y > 40 ? 2400 : 0);
+
+    if (!this.onGround && !this.diving) {
+      const fallingHold = input.slideHeld && body.velocity.y > 40;
+      if (slidePressed || fallingHold) this.beginDive(body);
+    }
+    if (this.diving) {
+      if (body.velocity.y < DIVE_V) body.setVelocityY(DIVE_V);
+      body.setGravityY(DIVE_GRAVITY);
+    } else {
+      body.setGravityY(!this.onGround && input.slideHeld && body.velocity.y > 40 ? 2400 : 0);
+    }
+    this.divingNow = this.diving;
 
     if (this.phaseCd > 0) this.phaseCd -= dt;
     if (this.slipLeft > 0) this.slipLeft -= dt;
@@ -510,13 +548,19 @@ export class GameScene extends Phaser.Scene {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const rising = body.velocity.y < -30;
     const grounded = (body.blocked.down || body.touching.down) && !rising;
-    if (grounded && !this.wasGrounded && this.prevVy > 520) {
+    if (grounded && !this.wasGrounded && this.diving) {
+      this.finishSlam(this.slideWasHeld);
+    } else if (grounded && !this.wasGrounded && this.prevVy > 520) {
       this.landTimer = 120;
       this.dust.explode(8, this.player.x, this.player.y);
       audio.land();
       this.shake(55, 0.0025);
     }
-    if (grounded) this.coyote = COYOTE_MS;
+    if (grounded) {
+      this.coyote = COYOTE_MS;
+      this.diving = false;
+      this.divingNow = false;
+    }
     this.onGround = grounded;
     this.wasGrounded = grounded;
     this.prevVy = body.velocity.y;
@@ -551,6 +595,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (this.landTimer > 0) this.landTimer -= dt;
+    if (this.slamLandTimer > 0) this.slamLandTimer -= dt;
 
     this.animatePlayer(body, grounded);
     this.stepEcho(dt);
@@ -559,6 +604,7 @@ export class GameScene extends Phaser.Scene {
     this.stepDrones(dt);
     this.pushTrail();
     this.drawTrail();
+    this.drawDiveStreak();
 
     while (this.cursorX < this.player.x + 1500) this.spawnNext();
     this.recycle();
@@ -588,15 +634,36 @@ export class GameScene extends Phaser.Scene {
     if (this.sliding) this.player.setFrame(8);
     else if (!grounded && body.velocity.y < 0) this.player.setFrame(6);
     else if (!grounded) this.player.setFrame(7);
-    else if (this.landTimer > 0) this.player.setFrame(9);
+    else if (this.landTimer > 0 || this.slamLandTimer > 0) this.player.setFrame(9);
     else {
       if (this.player.anims.currentAnim?.key !== 'run' || !this.player.anims.isPlaying) this.player.play('run');
       this.player.anims.timeScale = Phaser.Math.Clamp(this.speed / BASE_SPEED, 0.62, 1.7);
     }
     this.visual.setPosition(this.player.x, this.player.y);
     this.visual.setFrame(this.player.frame.name);
-    const targetX = this.sliding ? 1.16 : !grounded && body.velocity.y < 0 ? 0.86 : this.landTimer > 0 ? 1.22 : 1;
-    const targetY = this.sliding ? 0.8 : !grounded && body.velocity.y < 0 ? 1.16 : this.landTimer > 0 ? 0.76 : 1;
+    const slamLand = this.slamLandTimer > 0;
+    const targetX = this.sliding
+      ? 1.16
+      : this.diving
+        ? 0.74
+        : !grounded && body.velocity.y < 0
+          ? 0.86
+          : slamLand
+            ? 1.42
+            : this.landTimer > 0
+              ? 1.22
+              : 1;
+    const targetY = this.sliding
+      ? 0.8
+      : this.diving
+        ? 1.34
+        : !grounded && body.velocity.y < 0
+          ? 1.16
+          : slamLand
+            ? 0.58
+            : this.landTimer > 0
+              ? 0.76
+              : 1;
     this.squashX += (targetX - this.squashX) * 0.35;
     this.squashY += (targetY - this.squashY) * 0.35;
     this.visual.setScale(this.squashX, this.squashY);
@@ -776,6 +843,99 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private beginDive(body: Phaser.Physics.Arcade.Body): void {
+    this.diving = true;
+    this.divingNow = true;
+    this.coyote = 0;
+    this.jumpBuffer = 0;
+    this.launchLock = 0;
+    if (body.velocity.y < DIVE_V) body.setVelocityY(DIVE_V);
+    body.setGravityY(DIVE_GRAVITY);
+    this.squashX = 0.72;
+    this.squashY = 1.36;
+    audio.dive();
+    this.dust.explode(REDUCE_MOTION ? 4 : 10, this.player.x, this.player.y - 18);
+  }
+
+  private finishSlam(keepSlide: boolean): void {
+    this.diving = false;
+    this.divingNow = false;
+    this.slamLanded = true;
+    this.slamLandTimer = SLAM_LAND_MS;
+    this.landTimer = SLAM_LAND_MS;
+    this.squashX = 1.46;
+    this.squashY = 0.54;
+    audio.slam();
+    this.dust.explode(REDUCE_MOTION ? 8 : 18, this.player.x, this.player.y);
+    this.shockwaveRing(this.player.x, this.player.y - 6, this.world === 'night' ? 0x9af6ff : 0xffe08a);
+    this.shake(REDUCE_MOTION ? 40 : 80, REDUCE_MOTION ? 0.0016 : 0.0065);
+    this.shatterSlamHazards();
+    if (keepSlide) {
+      this.slideLock = Math.max(this.slideLock, SLIDE_MIN_MS);
+    }
+  }
+
+  private slamCanReach(haz: Phaser.Physics.Arcade.Sprite): boolean {
+    const dx = Math.abs(haz.x - this.player.x);
+    // A dive is a straight drop, so a current-world hazard in the slam column
+    // shatters on contact instead of killing the runner above the landing.
+    return dx <= SLAM_RADIUS;
+  }
+
+  private shatterSlamHazards(): void {
+    const children = this.hazards.getChildren().slice();
+    for (const child of children) {
+      const haz = child as Phaser.Physics.Arcade.Sprite;
+      if (!haz.active || haz.getData('gone')) continue;
+      const world = haz.getData('world') as WorldId;
+      if (world !== 'both' && world !== this.world) continue;
+      const dx = haz.x - this.player.x;
+      const dy = haz.y - this.player.y;
+      if (dx * dx + dy * dy > SLAM_RADIUS * SLAM_RADIUS) continue;
+      this.breakHazard(haz, true, 'slam');
+    }
+  }
+
+  private shockwaveRing(x: number, y: number, tint: number): void {
+    const ring = this.add.graphics().setDepth(17);
+    const maxR = REDUCE_MOTION ? 28 : 62;
+    const state = { r: 8, a: REDUCE_MOTION ? 0.35 : 0.9 };
+    const paint = () => {
+      ring.clear();
+      ring.lineStyle(REDUCE_MOTION ? 2 : 4, tint, state.a);
+      ring.strokeCircle(x, y, state.r);
+      ring.lineStyle(2, 0xffffff, state.a * 0.45);
+      ring.strokeCircle(x, y, Math.max(4, state.r * 0.62));
+    };
+    paint();
+    this.tweens.add({
+      targets: state,
+      r: maxR,
+      a: 0,
+      duration: REDUCE_MOTION ? 120 : 280,
+      ease: 'Quad.easeOut',
+      onUpdate: paint,
+      onComplete: () => ring.destroy(),
+    });
+  }
+
+  private drawDiveStreak(): void {
+    this.diveGfx.clear();
+    if (!this.diving || REDUCE_MOTION) return;
+    const tint = this.world === 'night' ? 0x9af6ff : 0xffe08a;
+    const x = this.visual.x;
+    const y = this.visual.y - 28;
+    for (let i = 0; i < 5; i++) {
+      const ox = (i - 2) * 5;
+      const len = 28 + i * 10;
+      this.diveGfx.lineStyle(2.4 - i * 0.25, tint, 0.18 + (5 - i) * 0.1);
+      this.diveGfx.beginPath();
+      this.diveGfx.moveTo(x + ox, y - len);
+      this.diveGfx.lineTo(x + ox * 0.4, y + 8);
+      this.diveGfx.strokePath();
+    }
+  }
+
   private canStand: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback = (obj, tile) => {
     const object = obj as Phaser.Types.Physics.Arcade.GameObjectWithBody;
     const ground = tile as Phaser.Types.Physics.Arcade.GameObjectWithBody;
@@ -803,6 +963,10 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.shieldLeft > 0) {
       this.breakHazard(haz, true, 'shell');
+      return;
+    }
+    if (this.diving && this.slamCanReach(haz)) {
+      this.breakHazard(haz, true, 'slam');
       return;
     }
     this.kill();
@@ -877,7 +1041,7 @@ export class GameScene extends Phaser.Scene {
   private breakHazard(
     haz: Phaser.Physics.Arcade.Sprite,
     byPlayer: boolean,
-    style: 'slip' | 'echo' | 'shell' | 'bait' = 'echo',
+    style: 'slip' | 'echo' | 'shell' | 'bait' | 'slam' = 'echo',
   ): void {
     if (!this.alive || !haz.active || haz.getData('gone')) return;
     const world = haz.getData('world') as WorldId;
@@ -885,20 +1049,28 @@ export class GameScene extends Phaser.Scene {
     this.echoes += 1;
     const mult = this.combo;
     this.raiseCombo();
-    const pts = (style === 'bait' ? 400 : 250) * mult;
+    const pts = (style === 'bait' ? 400 : style === 'slam' ? SLAM_BONUS : 250) * mult;
     if (style === 'shell') this.shellPoints += pts;
+    else if (style === 'slam') this.slamPoints += pts;
     else this.echoPoints += pts;
-    const label = style === 'shell' ? `SMASH +${pts}` : style === 'bait' ? `BAIT +${pts}` : `+${pts}`;
-    const color = style === 'shell' || style === 'bait' ? '#fff1a8' : '#c9fff6';
+    const label =
+      style === 'shell'
+        ? `SMASH +${pts}`
+        : style === 'bait'
+          ? `BAIT +${pts}`
+          : style === 'slam'
+            ? `SLAM +${pts} ×${mult}`
+            : `+${pts}`;
+    const color = style === 'shell' || style === 'bait' || style === 'slam' ? '#fff1a8' : '#c9fff6';
     this.popup(haz.x, haz.y - 28, label, color);
     if (style === 'shell') audio.shellSmash();
     else if (style === 'bait') audio.baitPop();
-    else audio.echo();
-    const bits = style === 'bait' ? (REDUCE_MOTION ? 8 : 24) : byPlayer ? 16 : 10;
+    else if (style !== 'slam') audio.echo();
+    const bits = style === 'bait' || style === 'slam' ? (REDUCE_MOTION ? 8 : 24) : byPlayer ? 16 : 10;
     this.dust.explode(bits, haz.x, haz.y);
-    if (style === 'bait') this.shatterRing(haz.x, haz.y, world === 'night' ? 0x9af6ff : 0xffd56a);
-    this.hitStop(style === 'bait' ? 70 : byPlayer ? 50 : 32);
-    this.shake(style === 'bait' ? 90 : 70, byPlayer || style === 'bait' ? 0.006 : 0.0035);
+    if (style === 'bait' || style === 'slam') this.shatterRing(haz.x, haz.y, world === 'night' ? 0x9af6ff : 0xffd56a);
+    this.hitStop(style === 'bait' || style === 'slam' ? 70 : byPlayer ? 50 : 32);
+    this.shake(style === 'bait' || style === 'slam' ? 90 : 70, byPlayer || style === 'bait' || style === 'slam' ? 0.006 : 0.0035);
   }
 
   private shatterRing(x: number, y: number, tint: number): void {
@@ -1406,6 +1578,7 @@ export class GameScene extends Phaser.Scene {
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
     const playerGrounded = playerBody.blocked.down || playerBody.touching.down;
     if (playerGrounded) this.tryPadLaunch(this.player, this.world, true);
+    this.slamLanded = false;
     if (this.echoLife > 0) {
       const echoBody = this.echo.body as Phaser.Physics.Arcade.Body;
       if (echoBody.enable && (echoBody.blocked.down || echoBody.touching.down)) {
@@ -1433,7 +1606,14 @@ export class GameScene extends Phaser.Scene {
   private firePad(prop: Prop, sprite: Phaser.Physics.Arcade.Sprite, byPlayer: boolean): void {
     const body = sprite.body as Phaser.Physics.Arcade.Body;
     const lift = (prop.sprite.getData('lift') as number) || 0;
-    const impulse = lift > 40 ? LAUNCH_BOUNCE_V : LAUNCH_V;
+    const superLaunch = byPlayer && this.slamLanded;
+    const impulse = superLaunch
+      ? lift > 40
+        ? SUPER_LAUNCH_BOUNCE_V
+        : SUPER_LAUNCH_V
+      : lift > 40
+        ? LAUNCH_BOUNCE_V
+        : LAUNCH_V;
     prop.sprite.setData('cool', 560);
     body.setVelocityY(impulse);
     this.burstPad(prop);
@@ -1442,27 +1622,32 @@ export class GameScene extends Phaser.Scene {
     this.onGround = false;
     this.coyote = 0;
     this.jumpBuffer = 0;
-    this.launchLock = LAUNCH_LOCK_MS;
+    this.launchLock = superLaunch ? SUPER_LAUNCH_LOCK_MS : LAUNCH_LOCK_MS;
     this.wasGrounded = false;
+    this.diving = false;
+    this.divingNow = false;
     if (this.sliding) {
       this.sliding = false;
       this.slideLock = 0;
       this.player.setSize(26, 46);
       this.player.setOffset(19, 18);
     }
-    this.squashX = 0.82;
-    this.squashY = 1.22;
-    audio.launch();
-    this.launchFx.explode(REDUCE_MOTION ? 6 : 18, this.player.x, this.player.y - 4);
-    this.dust.explode(REDUCE_MOTION ? 4 : 10, this.player.x, this.player.y);
-    if (!REDUCE_MOTION) this.shake(70, 0.0038);
+    this.squashX = superLaunch ? 0.72 : 0.82;
+    this.squashY = superLaunch ? 1.36 : 1.22;
+    if (superLaunch) audio.superLaunch();
+    else audio.launch();
+    this.launchFx.explode(REDUCE_MOTION ? 6 : superLaunch ? 28 : 18, this.player.x, this.player.y - 4);
+    this.dust.explode(REDUCE_MOTION ? 4 : superLaunch ? 16 : 10, this.player.x, this.player.y);
+    if (superLaunch) this.shockwaveRing(this.player.x, this.player.y, this.world === 'night' ? 0x9af6ff : 0xffe08a);
+    if (!REDUCE_MOTION) this.shake(superLaunch ? 90 : 70, superLaunch ? 0.0052 : 0.0038);
 
-    if (prop.world === 'both') return;
+    if (!superLaunch && prop.world === 'both') return;
     const mult = this.combo;
     this.raiseCombo();
-    const pts = LAUNCH_BONUS * mult;
+    const pts = (superLaunch ? SUPER_LAUNCH_BONUS : LAUNCH_BONUS) * mult;
     this.launchPoints += pts;
-    this.popup(this.player.x, this.player.y - 52, `LAUNCH +${pts} ×${mult}`, '#fff1a8');
+    const tag = superLaunch ? 'SUPER LAUNCH' : 'LAUNCH';
+    this.popup(this.player.x, this.player.y - 52, `${tag} +${pts} ×${mult}`, '#fff1a8');
   }
 
   private burstPad(prop: Prop): void {
@@ -1486,12 +1671,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   private totalScore(): number {
-    return Math.floor(this.meters) * 10 + this.coinPoints + this.echoPoints + this.shellPoints + this.launchPoints;
+    return (
+      Math.floor(this.meters) * 10 +
+      this.coinPoints +
+      this.echoPoints +
+      this.shellPoints +
+      this.launchPoints +
+      this.slamPoints
+    );
   }
 
   private kill(): void {
     if (!this.alive || this.ended) return;
     this.alive = false;
+    this.diving = false;
+    this.divingNow = false;
+    this.slamLanded = false;
     (this.player.body as Phaser.Physics.Arcade.Body).enable = false;
     this.dismissEcho();
     audio.death();
@@ -1509,6 +1704,7 @@ export class GameScene extends Phaser.Scene {
     });
     this.glow.setVisible(false);
     this.shellAura.setVisible(false);
+    this.diveGfx.clear();
     const result = this.makeResult();
     this.time.delayedCall(920, () => {
       if (this.physics.world?.isPaused) this.physics.world.resume();
@@ -1538,6 +1734,7 @@ export class GameScene extends Phaser.Scene {
       echoPoints: this.echoPoints,
       shellPoints: this.shellPoints,
       launchPoints: this.launchPoints,
+      slamPoints: this.slamPoints,
       rank: saved.rank,
       isNewBest: saved.isNewBest,
       runId: saved.runId,
@@ -1604,7 +1801,24 @@ export class GameScene extends Phaser.Scene {
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch) this.touchRoot.setVisible(true);
+      if (!pointer.wasTouch) return;
+      this.swipeId = pointer.id;
+      this.swipeX = pointer.x;
+      this.swipeY = pointer.y;
     });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.wasTouch || pointer.id !== this.swipeId || !pointer.isDown) return;
+      const dx = pointer.x - this.swipeX;
+      const dy = pointer.y - this.swipeY;
+      if (dy > 42 && dy > Math.abs(dx) * 1.15) this.swipeSlide = true;
+    });
+    const endSwipe = (pointer: Phaser.Input.Pointer) => {
+      if (pointer.id !== this.swipeId) return;
+      this.swipeId = -1;
+      this.swipeSlide = false;
+    };
+    this.input.on('pointerup', endSwipe);
+    this.input.on('pointerupoutside', endSwipe);
   }
 
   private menuButton(x: number, y: number, label: string, onClick: () => void): Phaser.GameObjects.Text {

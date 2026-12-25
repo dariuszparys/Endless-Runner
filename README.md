@@ -20,6 +20,8 @@ A **Rift Drone** is a hovering sentry that belongs to one world, gold in the day
 
 A **Phase Launch Pad** sits on the floor or a sky shelf. Day pads are gold, night pads are cyan, and pads that belong to both worlds are silver. A pad is solid only in its own world: step on a solid pad and it vaults you onto the sky route; a ghostly pad lets you run straight through and keep the ground. The first sky lesson uses a gold day pad, so staying in day takes the launch and SHIFT to night keeps the ground. Phase just before a night pad to light it, take the launch, and pick up a `LAUNCH` bonus that feeds the combo. Sky bridges sit around lift 150–230, high enough that a normal jump cannot reach them, with room to spare under the top of the view.
 
+An **Air Dive-Slam** is a fast-fall. In the air, from a jump or a sky arc, press Down or Slide and the runner streaks straight down. Landing on solid ground or a sky platform hits with a shockwave: the blob squashes, a ring bursts out, and a nearby hazard in the current world shatters for a `SLAM` bonus that feeds the combo. Dive-Slam onto a solid launch pad and the pad answers with a **Super Launch**. Keep holding Slide through the landing and the runner drops into a ground slide. A pit is still a pit: diving into a gap still falls.
+
 A **shell** is a rare ring that exists in only one world, so you have to phase (and usually jump) to take it. It lasts a little over two seconds. While it is up, touching a hazard shatters that hazard and feeds your combo instead of ending the run. Pits still kill you, and the ring pops on its own. The last moment flickers and ticks. Grabbing another shell only refreshes the timer. Most of the course has no shell at all, so the difficulty still bites once it pops.
 
 Score is `meters × 10`, plus coins and shattered hazards multiplied by a combo that climbs when you keep collecting and cools off when you don’t. Your best run and a local top 8 are stored in this browser under `echo-run-save-v1`.
@@ -29,12 +31,13 @@ Score is `meters × 10`, plus coins and shattered hazards multiplied by a combo 
 | Action | Keyboard | Gamepad | Touch |
 | --- | --- | --- | --- |
 | Jump | Space, W, Up, Z | A, d-pad up | JUMP, or tap the screen on desktop |
-| Slide | Down, S, Ctrl | B, d-pad down, stick down | SLIDE |
+| Slide | Down, S, Ctrl | B, d-pad down, stick down | SLIDE, or swipe down |
+| Dive-Slam | Down or S in the air | B, d-pad down, or stick down in the air | SLIDE or swipe down in the air |
 | Phase | Shift, K, J, F, X | X, Y, or LB | PHASE |
 | Pause | Esc, P | Start | — |
 | Mute | M | — | — |
 
-On the title screen, Left and Right choose Practice or Run, and Space, Enter, or Start confirms the highlighted choice. A click or a tap on either word starts that mode. The words follow the last device you used: keyboard, gamepad, or touch. Esc leaves practice without marking it finished. At the end of practice, Space starts a real run and Esc returns to the title. On the game over screen, Space retries and Esc returns to the title. Jumping is a little forgiving: you can still jump a moment after leaving a ledge, a press just before you land is remembered, and letting go early hops shorter.
+On the title screen, Left, Right, Up, and Down choose Practice or Run, and Space, Enter, or Start confirms the highlighted choice. A click or a tap on either word starts that mode. The words follow the last device you used: keyboard, gamepad, or touch. Esc leaves practice without marking it finished. At the end of practice, Space starts a real run and Esc returns to the title. On the game over screen, Space retries and Esc returns to the title. Jumping is a little forgiving: you can still jump a moment after leaving a ledge, a press just before you land is remembered, and letting go early hops shorter.
 
 Touch buttons appear on coarse pointers and after the first touch.
 

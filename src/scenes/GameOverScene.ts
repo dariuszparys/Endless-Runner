@@ -16,6 +16,7 @@ const EMPTY: RunResult = {
   echoPoints: 0,
   shellPoints: 0,
   launchPoints: 0,
+  slamPoints: 0,
   rank: -1,
   isNewBest: false,
   runId: '',
@@ -58,7 +59,7 @@ export class GameOverScene extends Phaser.Scene {
       .text(
         VIEW_W / 2,
         132,
-        `${r.meters}m × 10  =  ${formatNum(r.distPoints)}     coins  ${formatNum(r.coinPoints)}     echoes  ${formatNum(r.echoPoints)}${r.shellPoints ? `     shell  ${formatNum(r.shellPoints)}` : ''}${r.launchPoints ? `     launch  ${formatNum(r.launchPoints)}` : ''}`,
+        `${r.meters}m × 10  =  ${formatNum(r.distPoints)}     coins  ${formatNum(r.coinPoints)}     echoes  ${formatNum(r.echoPoints)}${r.shellPoints ? `     shell  ${formatNum(r.shellPoints)}` : ''}${r.launchPoints ? `     launch  ${formatNum(r.launchPoints)}` : ''}${r.slamPoints ? `     slam  ${formatNum(r.slamPoints)}` : ''}`,
         textStyle(13, '#d9fff4'),
       )
       .setOrigin(0.5)

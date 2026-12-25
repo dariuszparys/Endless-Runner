@@ -118,15 +118,19 @@ export class TitleScene extends Phaser.Scene {
       audio.toggleMute();
       audio.ui();
     }
-    if (input.nav < 0 && this.selected !== 'practice') {
+    const up = input.navY < 0 || input.nav < 0;
+    const down = input.navY > 0 || input.nav > 0;
+    if (up && this.selected !== 'practice') {
       this.selected = 'practice';
       audio.ui();
-    } else if (input.nav > 0 && this.selected !== 'run') {
+    } else if (down && this.selected !== 'run') {
       this.selected = 'run';
       audio.ui();
     }
     this.paint();
-    if (input.confirmPressed || input.jumpPressed || input.startPressed) this.go(this.selected);
+    // UP still counts as jump in play; on the title it only moves the highlight.
+    const jumpConfirms = input.jumpPressed && input.navY === 0;
+    if (input.confirmPressed || jumpConfirms || input.startPressed) this.go(this.selected);
   }
 
   private choice(y: number, label: string, mode: 'practice' | 'run'): Phaser.GameObjects.Text {
@@ -154,8 +158,8 @@ export class TitleScene extends Phaser.Scene {
 
   private hintLine(which: InputDevice): string {
     if (which === 'touch') return 'Tap PRACTICE or RUN';
-    if (which === 'gamepad') return 'D-PAD left and right choose.  A or START confirms.';
-    return 'LEFT and RIGHT choose.  SPACE confirms.';
+    if (which === 'gamepad') return 'D-PAD chooses.  A or START confirms.';
+    return 'ARROWS choose.  SPACE confirms.';
   }
 
   private go(mode: 'practice' | 'run'): void {
