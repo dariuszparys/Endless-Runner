@@ -39,7 +39,7 @@ export const SUPER_LAUNCH_LOCK_MS = 380;
 export const DIVE_V = 980;
 /** Extra gravity while diving, on top of world GRAVITY. */
 export const DIVE_GRAVITY = 2800;
-export const SLAM_RADIUS = 54;
+export const SLAM_RADIUS = 68;
 export const SLAM_BONUS = 200;
 export const SLAM_LAND_MS = 160;
 export const JUMP_CUT = 0.5;

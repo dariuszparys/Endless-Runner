@@ -876,27 +876,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private slamCanReach(haz: Phaser.Physics.Arcade.Sprite): boolean {
-    const dx = haz.x - this.player.x;
-    const dy = haz.y - this.player.y;
-    if (dx * dx + dy * dy > SLAM_RADIUS * SLAM_RADIUS) return false;
-    return this.nearSolidGround(36);
-  }
-
-  private nearSolidGround(maxDrop: number): boolean {
-    const feet = this.player.y;
-    const children = this.floors.getChildren();
-    for (const child of children) {
-      const tile = child as Phaser.Physics.Arcade.Sprite;
-      if (!tile.active) continue;
-      const world = tile.getData('world') as WorldId;
-      if (world !== 'both' && world !== this.world) continue;
-      const body = tile.body as Phaser.Physics.Arcade.StaticBody | null;
-      if (!body) continue;
-      if (this.player.x + 13 < body.left || this.player.x - 13 > body.right) continue;
-      const drop = body.top - feet;
-      if (drop >= -8 && drop <= maxDrop) return true;
-    }
-    return false;
+    const dx = Math.abs(haz.x - this.player.x);
+    // A dive is a straight drop, so a current-world hazard in the slam column
+    // shatters on contact instead of killing the runner above the landing.
+    return dx <= SLAM_RADIUS;
   }
 
   private shatterSlamHazards(): void {
